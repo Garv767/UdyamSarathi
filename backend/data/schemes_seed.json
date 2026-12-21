@@ -1,0 +1,174 @@
+[
+  {
+    "scheme_code": "PMMY_SHISHU",
+    "scheme_name": "Pradhan Mantri Mudra Yojana (PMMY) - Shishu",
+    "category": "loan",
+    "target_segment": "First-time micro-entrepreneurs, street vendors, home-based artisans, dairy and small retail units starting with small capital.",
+    "max_limit_inr": 50000,
+    "summary_en": "Collateral-free micro-loan up to ₹50,000 for new or very small non-farm businesses. There is zero processing fee, flexible repayment up to 60 months, and applications can be submitted online through JanSamarth or at any participating bank, RRB, or MFI.",
+    "summary_hi": "नए या बहुत छोटे गैर-कृषि व्यवसायों के लिए ₹50,000 तक का बिना गारंटी (कोलेटरल-फ्री) लोन। इसमें प्रोसेसिंग फीस शून्य (0%) है और चुकाने के लिए 60 महीने तक का समय मिलता है। आप JanSamarth पोर्टल या नजदीकी बैंक/RRB में आवेदन कर सकते हैं।",
+    "summary_ta": "புதிய அல்லது மிகச் சிறிய விவசாயம் அல்லாத தொழில்களுக்கு ₹50,000 வரை பிணையமில்லாத (collateral-free) சிறு கடன். செயலாக்கக் கட்டணம் 0%, திருப்பிச் செலுத்த 60 மாதங்கள் வரை கால அவகாசம் உள்ளது. JanSamarth இணையதளம் அல்லது அருகிலுள்ள வங்கி மூலம் விண்ணப்பிக்கலாம்.",
+    "eligibility_rules": {
+      "min_loan_inr": 0,
+      "max_loan_inr": 50000,
+      "collateral_required": false,
+      "processing_fee_pct": 0.0,
+      "age_range": [18, 65],
+      "max_tenure_months": 60,
+      "typical_interest_pct_range": [8.5, 12.0],
+      "sector": "non_farm_micro_enterprise"
+    },
+    "documents_required": [
+      "Aadhaar Card",
+      "PAN Card",
+      "Udyam Registration",
+      "Simple Quotation / Business Plan"
+    ],
+    "official_portal": "https://www.jansamarth.in"
+  },
+  {
+    "scheme_code": "PMMY_KISHOR",
+    "scheme_name": "Pradhan Mantri Mudra Yojana (PMMY) - Kishor",
+    "category": "loan",
+    "target_segment": "Growing micro-businesses, tailoring workshops, spice grinding units, bakeries, and small service centers needing machinery or working capital.",
+    "max_limit_inr": 500000,
+    "summary_en": "Collateral-free business loan from ₹50,001 to ₹5,00,000 to expand an existing enterprise or purchase small equipment and raw materials. Carries a nominal 0.5% processing fee (waived by many PSU banks for women borrowers) and tenure up to 60 months.",
+    "summary_hi": "₹50,001 से ₹5,00,000 तक का बिना गारंटी बिज़नेस लोन, जो मशीन खरीदने, कच्चा माल लाने या मौजूदा काम बढ़ाने के लिए उपयुक्त है। प्रोसेसिंग फीस लगभग 0.5% होती है (महिला उद्यमियों के लिए कई बैंक छूट देते हैं) और अवधि 60 महीने तक है।",
+    "summary_ta": "சிறு தொழிலை விரிவுபடுத்தவோ, இயந்திரம் மற்றும் மூலப்பொருள் வாங்கவோ ₹50,001 முதல் ₹5,00,000 வரை பிணையமில்லாத தொழில் கடன். செயலாக்கக் கட்டணம் சுமார் 0.5% (பெண் தொழில்முனைவோருக்கு பல வங்கிகள் தள்ளுபடி வழங்குகின்றன) மற்றும் 60 மாத கால அவகாசம்.",
+    "eligibility_rules": {
+      "min_loan_inr": 50001,
+      "max_loan_inr": 500000,
+      "collateral_required": false,
+      "processing_fee_pct": 0.5,
+      "age_range": [18, 65],
+      "max_tenure_months": 60,
+      "typical_interest_pct_range": [9.0, 12.5],
+      "sector": "non_farm_micro_enterprise"
+    },
+    "documents_required": [
+      "Aadhaar Card & PAN Card",
+      "Udyam Registration Certificate",
+      "6-Month Bank Statement",
+      "Equipment / Machinery Quotation"
+    ],
+    "official_portal": "https://www.jansamarth.in"
+  },
+  {
+    "scheme_code": "PMMY_TARUN_PLUS",
+    "scheme_name": "Pradhan Mantri Mudra Yojana (PMMY) - Tarun & Tarun Plus",
+    "category": "loan",
+    "target_segment": "Established small enterprises scaling up production (Tarun: ₹5L–₹10L) and proven repeat Mudra borrowers with clean repayment history (Tarun Plus: ₹10L–₹20L).",
+    "max_limit_inr": 2000000,
+    "summary_en": "Covers Tarun loans (₹5,00,001–₹10,00,000) and Tarun Plus loans (₹10,00,001–₹20,00,000). Tarun Plus is strictly for repeat borrowers who successfully repaid a previous Tarun loan and is backed by the CGFMU credit guarantee without third-party collateral, with tenure up to 84 months.",
+    "summary_hi": "इसमें तरुण (₹5,00,001–₹10,00,000) और तरुण प्लस (₹10,00,001–₹20,00,000) लोन शामिल हैं। तरुण प्लस केवल उन पुराने उद्यमियों को मिलता है जिन्होंने पहले का तरुण लोन समय पर पूरा चुकाया हो। यह CGFMU गारंटी के साथ बिना गारंटी मिलता है और अवधि 84 महीने तक होती है।",
+    "summary_ta": "இதில் தருண் (₹5,00,001–₹10,00,000) மற்றும் தருண் பிளஸ் (₹10,00,001–₹20,00,000) கடன்கள் அடங்கும். முந்தைய தருண் கடனை முழுமையாகத் திருப்பிச் செலுத்தியவர்களுக்கு மட்டுமே தருண் பிளஸ் வழங்கப்படும். CGFMU உத்தரவாதத்துடன் பிணையமின்றி 84 மாதங்கள் வரை கிடைக்கும்.",
+    "eligibility_rules": {
+      "tarun_range_inr": [500001, 1000000],
+      "tarun_plus_range_inr": [1000001, 2000000],
+      "collateral_required": false,
+      "credit_guarantee": "CGFMU",
+      "prior_tarun_repaid_required_for_plus": true,
+      "age_range": [18, 65],
+      "max_tenure_months": 84,
+      "typical_interest_pct_range": [9.5, 13.5]
+    },
+    "documents_required": [
+      "Aadhaar Card & PAN Card",
+      "Udyam Registration Certificate",
+      "Prior Tarun Loan Closure Certificate (for loans above ₹10 Lakh)",
+      "Income Tax Returns (ITR) & 12-Month Bank Statements"
+    ],
+    "official_portal": "https://www.jansamarth.in"
+  },
+  {
+    "scheme_code": "PMEGP_NEW_UNIT",
+    "scheme_name": "Prime Minister's Employment Generation Programme (PMEGP)",
+    "category": "subsidy",
+    "target_segment": "New manufacturing units (up to ₹50L) and service units (up to ₹20L), with enhanced 35% rural subsidy and 5% own contribution for Women, SC/ST, OBC, Minority, PwD, and Ex-Servicemen.",
+    "max_limit_inr": 5000000,
+    "summary_en": "Credit-linked subsidy scheme for setting up new micro-enterprises (up to ₹50 lakh manufacturing, ₹20 lakh service). General category founders contribute 10% and receive 15% (urban) or 25% (rural) subsidy. Special category founders (including women) contribute just 5% and receive 25% (urban) or 35% (rural) margin money subsidy, held as a 3-year TDR before final loan adjustment.",
+    "summary_hi": "नए उद्योग (निर्माण ₹50 लाख तक, सेवा ₹20 लाख तक) लगाने पर सरकारी सब्सिडी योजना। सामान्य वर्ग को 10% अपना पैसा और 15% (शहरी) / 25% (ग्रामीण) सब्सिडी मिलती है। महिला, SC/ST, OBC, अल्पसंख्यक व दिव्यांग वर्ग को केवल 5% योगदान और 25% (शहरी) / 35% (ग्रामीण) सब्सिडी मिलती है। सब्सिडी 3 साल की लॉक-इन TDR के बाद लोन में समायोजित होती है।",
+    "summary_ta": "புதிய தொழில் தொடங்க (உற்பத்தி ₹50 லட்சம் வரை, சேவை ₹20 லட்சம் வரை) அரசு மானியத் திட்டம். பொதுப் பிரிவினர் 10% பங்களிப்புடன் 15% (நகர்ப்புறம்) / 25% (கிராமப்புறம்) மானியம் பெறுவர். பெண்கள், SC/ST, OBC, சிறுபான்மையினர் 5% பங்களிப்புடன் 25% (நகர்ப்புறம்) / 35% (கிராமப்புறம்) மானியம் பெறுவர். மானியம் 3 ஆண்டு TDR பூட்டுக் காலத்திற்குப் பிறகு கடனில் சரிசெய்யப்படும்.",
+    "eligibility_rules": {
+      "entity_allowed": ["Individual", "Proprietorship", "SHG", "Co-operative Society"],
+      "max_manufacturing_inr": 5000000,
+      "max_service_inr": 2000000,
+      "subsidy_rates": {
+        "general_urban_pct": 15,
+        "general_rural_pct": 25,
+        "special_urban_pct": 25,
+        "special_rural_pct": 35
+      },
+      "own_contribution": {
+        "general_pct": 10,
+        "special_pct": 5
+      },
+      "lock_in_years": 3,
+      "education_requirement": "Class 8 pass required if project cost exceeds ₹10 Lakh (manufacturing) or ₹5 Lakh (service)",
+      "new_units_only": true
+    },
+    "documents_required": [
+      "Aadhaar Card & PAN Card",
+      "Detailed Project Report (DPR)",
+      "Rural Area / Caste / Special Category Certificate (if applicable)",
+      "Class 8 Pass Certificate (if project > ₹10L mfg / > ₹5L service)",
+      "Udyam Registration"
+    ],
+    "official_portal": "https://www.kviconline.gov.in/pmegpeportal/"
+  },
+  {
+    "scheme_code": "UDYAM_FSSAI_COMPLIANCE",
+    "scheme_name": "Udyam MSME Registration & FSSAI Basic Food License",
+    "category": "compliance",
+    "target_segment": "All Indian micro/small enterprises seeking official MSME status (free) and home/petty food businesses (papad, pickle, dairy, bakery, tiffin) with turnover up to ₹12 lakh/year.",
+    "max_limit_inr": 1200000,
+    "summary_en": "Udyam Registration is the 100% free, paperless Aadhaar-based official identity for MSMEs required to unlock Mudra loans, PMEGP subsidies, and priority bank lending. For food businesses with annual turnover up to ₹12 lakh, FSSAI Basic Registration (FoSCoS) costs only ₹100 per year and builds instant customer and buyer trust.",
+    "summary_hi": "उद्यम रजिस्ट्रेशन MSME की बिल्कुल मुफ्त (₹0), आधार-आधारित सरकारी पहचान है जो मुद्रा लोन, PMEGP सब्सिडी और सरकारी योजनाओं के लिए जरूरी है। ₹12 लाख तक के सालाना टर्नओवर वाले खाद्य व्यवसाय (पापड़, अचार, डेयरी, बेकरी, टिफिन) के लिए FSSAI बेसिक रजिस्ट्रेशन केवल ₹100 प्रति वर्ष में मिलता है।",
+    "summary_ta": "உத்யம் பதிவு (Udyam Registration) என்பது MSME-களுக்கான 100% இலவச (₹0) ஆதார் அடிப்படையிலான அரசு அடையாளமாகும்; முத்ரா கடன் மற்றும் PMEGP மானியத்திற்கு இது அவசியம். ஆண்டு விற்றுமுதல் ₹12 லட்சம் வரை உள்ள உணவுத் தொழில்களுக்கு FSSAI அடிப்படைப் பதிவு ஆண்டுக்கு ₹100 மட்டுமே.",
+    "eligibility_rules": {
+      "udyam_fee_inr": 0,
+      "udyam_required_for_loans": true,
+      "fssai_basic_fee_per_year_inr": 100,
+      "fssai_basic_turnover_cap_inr": 1200000,
+      "renewal_note": "Udyam never expires; FSSAI Basic can be registered for 1 to 5 years at ₹100/year."
+    },
+    "documents_required": [
+      "Aadhaar Card linked to active Mobile Number",
+      "PAN Card",
+      "Bank Account Number & IFSC Code",
+      "Passport-size Photo & Address Proof (for FSSAI Basic)"
+    ],
+    "official_portal": "https://udyamregistration.gov.in"
+  },
+  {
+    "scheme_code": "GST_COMPOSITION_SCHEME",
+    "scheme_name": "GST Composition Scheme (Simple Flat-Rate Tax)",
+    "category": "compliance",
+    "target_segment": "Small intra-state traders, manufacturers, non-alcoholic restaurants, and small service providers looking for low tax rates and quarterly return simplicity.",
+    "max_limit_inr": 15000000,
+    "summary_en": "Simplified flat-rate GST option for eligible small businesses selling strictly within their own state. Turnover caps are ₹1.5 crore (general states), ₹75 lakh (special category states), and ₹50 lakh (services under Section 10(2A)). Flat tax rates are 1% for manufacturers/traders, 5% for non-alcoholic restaurants, and 6% for eligible service providers. Inter-state sales and Input Tax Credit (ITC) are not allowed.",
+    "summary_hi": "अपने ही राज्य के भीतर बिक्री करने वाले छोटे व्यवसायों के लिए सरल GST योजना। टर्नओवर सीमा ₹1.5 करोड़ (सामान्य राज्य), ₹75 लाख (विशेष राज्य), और ₹50 लाख (सेवा प्रदाता) है। टैक्स दर: निर्माता/व्यापारी 1%, रेस्टोरेंट (बिना शराब) 5%, और सेवा 6%। इसमें अंतर-राज्यीय बिक्री और इनपुट टैक्स क्रेडिट (ITC) की अनुमति नहीं होती।",
+    "summary_ta": "ஒரே மாநிலத்திற்குள் விற்பனை செய்யும் சிறு தொழில்களுக்கான எளிய GST திட்டம். விற்றுமுதல் வரம்பு ₹1.5 கோடி (பொது மாநிலங்கள்), ₹75 லட்சம் (சிறப்பு மாநிலங்கள்), ₹50 லட்சம் (சேவைகள்). வரி விகிதம்: உற்பத்தியாளர்/வியாபாரி 1%, உணவகம் (மதுபானமில்லா) 5%, சேவைகள் 6%. மாநிலங்களுக்கு இடையிலான விற்பனை மற்றும் ITC அனுமதியில்லை.",
+    "eligibility_rules": {
+      "turnover_cap_general_inr": 15000000,
+      "turnover_cap_special_states_inr": 7500000,
+      "turnover_cap_services_sec10_2a_inr": 5000000,
+      "tax_rates_pct": {
+        "manufacturer_trader": 1,
+        "restaurant_non_alcohol": 5,
+        "service_provider": 6
+      },
+      "interstate_sales_allowed": false,
+      "input_tax_credit_allowed": false,
+      "filing_frequency": "Quarterly CMP-08 + Annual GSTR-4"
+    },
+    "documents_required": [
+      "PAN Card",
+      "Aadhaar Card",
+      "Proof of Business Place (Electricity Bill / Rent Agreement)",
+      "Bank Statement / Cancelled Cheque",
+      "Digital Passport-size Photo"
+    ],
+    "official_portal": "https://www.gst.gov.in"
+  }
+]
