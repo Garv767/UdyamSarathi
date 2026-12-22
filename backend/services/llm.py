@@ -34,11 +34,11 @@ class UnitEconomicsExtraction(BaseModel):
     sector: Literal["manufacturing", "service"] = "manufacturing"
     area_type: Literal["rural", "urban"] = "rural"
     is_special_category: bool = True
-    capex_inr: float = Field(default=150000.0, gt=0)
+    capex_inr: float = Field(default=150000.0, ge=1.0)
     monthly_fixed_cost_inr: float = Field(default=12000.0, ge=0)
-    unit_selling_price_inr: float = Field(default=120.0, gt=0)
+    unit_selling_price_inr: float = Field(default=120.0, ge=0.01)
     unit_variable_cost_inr: float = Field(default=70.0, ge=0)
-    expected_monthly_units: int = Field(default=500, gt=0)
+    expected_monthly_units: int = Field(default=500, ge=1)
     annual_interest_rate_pct: float = Field(default=10.5, ge=0, le=30)
     tenure_months: int = Field(default=60, ge=6, le=84)
     assumptions: list[str] = Field(default_factory=list)
@@ -57,7 +57,7 @@ class LoanPitchResult(BaseModel):
 
 class LedgerOCRItem(BaseModel):
     item_name: str
-    quantity: float = Field(default=1.0, gt=0)
+    quantity: float = Field(default=1.0, ge=0.01)
     unit_price_inr: float = Field(ge=0)
     total_inr: float = Field(ge=0)
     entry_type: Literal["sale", "expense"] = "expense"
