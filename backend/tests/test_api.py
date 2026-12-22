@@ -10,7 +10,8 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from main import app
+from main import MAX_IMAGE_BYTES, app
+from services import db as db_service
 from services.db import insert_ledger_entries, reset_db_state
 
 
@@ -141,3 +142,73 @@ def test_ledger_get_and_delete(client: TestClient):
     # Deleting non-existent returns 404
     missing_resp = client.delete("/api/ledger/999999")
     assert missing_resp.status_code == 404
+
+
+def test_ledger_ocr_rejects_4mb_or_larger_image(client: TestClient):
+    oversized = b"x" * MAX_IMAGE_BYTES
+    resp = client.post(
+        "/api/ledger/ocr",
+        files={"file": ("receipt.jpg", oversized, "image/jpeg")},
+        data={"founder_name": "Meena", "language_pref": "hi"},
+    )
+    assert resp.status_code == 413
+    assert "4 MB" in resp.json()["detail"]
+
+
+def test_sqlite_path_falls_back_to_temp_on_vercel_or_readonly(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("LEDGER_SQLITE_PATH", raising=False)
+    monkeypatch.setenv("VERCEL", "1")
+    assert db_service._get_sqlite_path() == db_service.TEMP_SQLITE_PATH
+
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("AWS_LAMBDA_FUNCTION_NAME", raising=False)
+    monkeypatch.setattr(db_service, "_is_writable_dir", lambda _d: False)
+    assert db_service._get_sqlite_path() == db_service.TEMP_SQLITE_PATH
+
+
+def test_postgres_probe_recovers_after_cooldown(monkeypatch: pytest.MonkeyPatch):
+    reset_db_state()
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
+
+    class _FakeCursor:
+        def execute(self, _sql: str) -> None:
+            return None
+
+        def fetchone(self):
+            return (1,)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    class _FakeConn:
+        def cursor(self):
+            return _FakeCursor()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    now = [100.0]
+    monkeypatch.setattr(db_service.time, "monotonic", lambda: now[0])
+
+    # 1. Transient failure (e.g., Neon cold wake) caches False briefly
+    def _fail_connect():
+        raise RuntimeError("cold wake timeout")
+
+    monkeypatch.setattr(db_service, "_connect_pg", _fail_connect)
+    assert db_service.is_postgres_active() is False
+
+    # 2. Within cooldown, returns False without re-probing
+    monkeypatch.setattr(db_service, "_connect_pg", lambda: _FakeConn())
+    now[0] = 102.0
+    assert db_service.is_postgres_active() is False
+
+    # 3. After cooldown expires, re-probes and recovers to True
+    now[0] = 115.0
+    assert db_service.is_postgres_active() is True
+    reset_db_state()

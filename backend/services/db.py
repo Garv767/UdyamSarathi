@@ -12,6 +12,8 @@ import json
 import logging
 import os
 import sqlite3
+import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -20,19 +22,37 @@ logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_SQLITE_PATH = BASE_DIR / "data" / "ledger_fallback.db"
+TEMP_SQLITE_PATH = Path(tempfile.gettempdir()) / "udyamsarathi_ledger_fallback.db"
 SEED_JSON_PATH = BASE_DIR / "data" / "schemes_seed.json"
 
+_PG_RETRY_COOLDOWN_SECONDS = 10.0
 _pg_available: bool | None = None
 _pg_checked_url: str | None = None
+_pg_failed_at: float | None = None
 
 
 def _get_database_url() -> str:
     return os.getenv("DATABASE_URL", "").strip()
 
 
+def _is_writable_dir(directory: Path) -> bool:
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        return os.access(directory, os.W_OK)
+    except OSError:
+        return False
+
+
 def _get_sqlite_path() -> Path:
     custom = os.getenv("LEDGER_SQLITE_PATH", "").strip()
-    return Path(custom) if custom else DEFAULT_SQLITE_PATH
+    if custom:
+        return Path(custom)
+    # Serverless bundles mount code read-only; only /tmp is writable on Vercel/Lambda.
+    if os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+        return TEMP_SQLITE_PATH
+    if _is_writable_dir(DEFAULT_SQLITE_PATH.parent):
+        return DEFAULT_SQLITE_PATH
+    return TEMP_SQLITE_PATH
 
 
 def _ensure_sqlite_schema(conn: sqlite3.Connection) -> None:
@@ -69,7 +89,10 @@ def _connect_pg():
     from pgvector.psycopg import register_vector
 
     url = _get_database_url()
-    conn = psycopg.connect(url, autocommit=False)
+    connect_kwargs: dict[str, Any] = {"autocommit": False}
+    if "connect_timeout=" not in url:
+        connect_kwargs["connect_timeout"] = 10
+    conn = psycopg.connect(url, **connect_kwargs)
     try:
         register_vector(conn)
     except Exception:
@@ -80,15 +103,24 @@ def _connect_pg():
 
 def is_postgres_active() -> bool:
     """Return True if DATABASE_URL is configured and PostgreSQL responds."""
-    global _pg_available, _pg_checked_url
+    global _pg_available, _pg_checked_url, _pg_failed_at
     url = _get_database_url()
     if not url:
         _pg_available = False
         _pg_checked_url = ""
+        _pg_failed_at = None
         return False
 
-    if _pg_available is not None and _pg_checked_url == url:
-        return _pg_available
+    if _pg_checked_url == url and _pg_available is True:
+        return True
+
+    if (
+        _pg_checked_url == url
+        and _pg_available is False
+        and _pg_failed_at is not None
+        and (time.monotonic() - _pg_failed_at) < _PG_RETRY_COOLDOWN_SECONDS
+    ):
+        return False
 
     try:
         with _connect_pg() as conn:
@@ -97,19 +129,22 @@ def is_postgres_active() -> bool:
                 cur.fetchone()
         _pg_available = True
         _pg_checked_url = url
+        _pg_failed_at = None
         return True
     except Exception as exc:
         logger.warning("PostgreSQL unavailable (%s). Falling back to local SQLite.", exc)
         _pg_available = False
         _pg_checked_url = url
+        _pg_failed_at = time.monotonic()
         return False
 
 
 def reset_db_state() -> None:
     """Reset cached Postgres probe (useful in tests)."""
-    global _pg_available, _pg_checked_url
+    global _pg_available, _pg_checked_url, _pg_failed_at
     _pg_available = None
     _pg_checked_url = None
+    _pg_failed_at = None
 
 
 def get_db_mode() -> str:

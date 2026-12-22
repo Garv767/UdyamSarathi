@@ -46,7 +46,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
-MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
+MAX_IMAGE_BYTES = 4 * 1024 * 1024  # < 4 MB (keeps multipart payload under Vercel's 4.5 MB cap)
 
 app = FastAPI(
     title="UdyamSarathi API",
@@ -285,10 +285,10 @@ async def ledger_ocr(
     image_bytes = await file.read()
     if not image_bytes:
         raise HTTPException(status_code=400, detail="Uploaded image file is empty.")
-    if len(image_bytes) > MAX_IMAGE_BYTES:
+    if len(image_bytes) >= MAX_IMAGE_BYTES:
         raise HTTPException(
             status_code=413,
-            detail="Image exceeds the 5 MB limit. Please upload a smaller photo.",
+            detail="Image must be smaller than 4 MB. Please upload a smaller photo.",
         )
 
     clean_founder, founder_pii = redact_pii(founder_name.strip() or "Founder")

@@ -101,7 +101,7 @@ UdyamSarathi/
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 ```
 
@@ -168,7 +168,7 @@ For the frontend in production, optionally set `VITE_API_BASE_URL=https://your-r
 - `POST /api/advisor/stress-test` — Redacts PII → extracts structured parameters → runs Python `calculator.py` → explains exact figures in `hi` / `ta` / `en`.
 - `POST /api/schemes/match` — Redacts PII → retrieves top-k verified schemes (`pgvector` / `memory_embedding` / `keyword_fallback`) → returns cited portals & checklist.
 - `POST /api/pitch/generate` — Generates bilingual bank-ready report (Hindi/Tamil + English) strictly echoing provided financial figures.
-- `POST /api/ledger/ocr` — Validates image (JPEG/PNG/WebP ≤ 5 MB) → Gemini Vision OCR → redacts PII → stores entries → returns daily totals.
+- `POST /api/ledger/ocr` — Validates image (JPEG/PNG/WebP < 4 MB) → Gemini Vision OCR → redacts PII → stores entries → returns daily totals.
 - `GET /api/ledger` — Lists saved ledger entries and deterministic sales/expense/profit summary.
 - `DELETE /api/ledger/{entry_id}` — Deletes a single entry and returns updated totals.
 
