@@ -13,6 +13,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from main import MAX_IMAGE_BYTES, app
 from services import db as db_service
 from services.db import insert_ledger_entries, reset_db_state
+from services.llm import (
+    LedgerOCRResult,
+    LoanPitchResult,
+    SchemeGuidanceResult,
+    UnitEconomicsExtraction,
+)
 
 
 @pytest.fixture()
@@ -212,3 +218,21 @@ def test_postgres_probe_recovers_after_cooldown(monkeypatch: pytest.MonkeyPatch)
     now[0] = 115.0
     assert db_service.is_postgres_active() is True
     reset_db_state()
+
+
+def test_gemini_response_schemas_compatible_with_google_genai():
+    from google.genai import _transformers, types
+
+    for schema_cls in (
+        UnitEconomicsExtraction,
+        SchemeGuidanceResult,
+        LoanPitchResult,
+        LedgerOCRResult,
+    ):
+        types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=schema_cls,
+            temperature=0.1,
+        )
+        converted = _transformers.t_schema(None, schema_cls)
+        assert converted is not None
