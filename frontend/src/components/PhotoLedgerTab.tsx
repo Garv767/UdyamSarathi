@@ -16,6 +16,11 @@ import {
   uploadReceiptOCR,
 } from '../lib/api';
 import { COPY } from '../lib/i18n';
+import {
+  ImagePreparationError,
+  MAX_IMAGE_UPLOAD_BYTES,
+  prepareReceiptImage,
+} from '../lib/image';
 import type { Language, LedgerEntry, LedgerSummary } from '../types/api';
 
 interface PhotoLedgerTabProps {
@@ -32,6 +37,7 @@ const EMPTY_SUMMARY: LedgerSummary = {
 export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
   const t = COPY[language];
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const pickSeqRef = useRef(0);
 
   const [founderName, setFounderName] = useState('Founder');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -42,6 +48,7 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
   const [summary, setSummary] = useState<LedgerSummary>(EMPTY_SUMMARY);
   const [lastRawText, setLastRawText] = useState<string>('');
   const [loadingList, setLoadingList] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -72,16 +79,45 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
     };
   }, [previewUrl]);
 
-  const handleFilePick = (file: File | null) => {
+  const handleFilePick = async (file: File | null) => {
     if (!file) return;
+    const seq = ++pickSeqRef.current;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setSelectedFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
+    setPreviewUrl(null);
+    setSelectedFile(null);
     setError(null);
+    setPreparing(true);
+
+    try {
+      const prepared = await prepareReceiptImage(file);
+      if (pickSeqRef.current !== seq) return;
+      setSelectedFile(prepared);
+      setPreviewUrl(URL.createObjectURL(prepared));
+    } catch (err) {
+      if (pickSeqRef.current !== seq) return;
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (err instanceof ImagePreparationError) {
+        setError(
+          err.code === 'UNSUPPORTED_TYPE'
+            ? t.ledger.unsupportedTypeError
+            : t.ledger.tooLargeError
+        );
+      } else {
+        setError(t.ledger.tooLargeError);
+      }
+    } finally {
+      if (pickSeqRef.current === seq) {
+        setPreparing(false);
+      }
+    }
   };
 
   const handleScan = async () => {
     if (!selectedFile) return;
+    if (selectedFile.size >= MAX_IMAGE_UPLOAD_BYTES) {
+      setError(t.ledger.tooLargeError);
+      return;
+    }
     setScanning(true);
     setError(null);
     try {
@@ -208,7 +244,7 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
             e.preventDefault();
             setDragActive(false);
             const dropped = e.dataTransfer.files?.[0] ?? null;
-            handleFilePick(dropped);
+            void handleFilePick(dropped);
           }}
           onClick={() => fileInputRef.current?.click()}
           role="button"
@@ -228,9 +264,14 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
             accept="image/jpeg,image/png,image/webp"
             capture="environment"
             className="hidden"
-            onChange={(e) => handleFilePick(e.target.files?.[0] ?? null)}
+            onChange={(e) => void handleFilePick(e.target.files?.[0] ?? null)}
           />
-          {previewUrl ? (
+          {preparing ? (
+            <div className="space-y-2 py-6 flex flex-col items-center justify-center text-emerald-700 dark:text-emerald-400">
+              <Loader2 className="h-7 w-7 animate-spin" />
+              <p className="text-sm font-medium">{t.ledger.compressing}</p>
+            </div>
+          ) : previewUrl ? (
             <div className="space-y-3">
               <img
                 src={previewUrl}
@@ -258,7 +299,7 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
           <button
             type="button"
             onClick={handleScan}
-            disabled={!selectedFile || scanning}
+            disabled={!selectedFile || scanning || preparing}
             className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-semibold px-6 transition-colors"
           >
             {scanning ? (

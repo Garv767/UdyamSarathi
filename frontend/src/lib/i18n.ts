@@ -86,6 +86,9 @@ export interface UIStrings {
     founderLabel: string;
     uploadTitle: string;
     uploadHint: string;
+    compressing: string;
+    unsupportedTypeError: string;
+    tooLargeError: string;
     scanBtn: string;
     scanning: string;
     exportCsvBtn: string;
@@ -195,7 +198,10 @@ export const COPY: Record<Language, UIStrings> = {
       subtitle: 'Snap or upload a shop bill or handwritten notebook photo. Sensitive IDs are masked automatically before saving.',
       founderLabel: 'Founder / Shop Name',
       uploadTitle: 'Tap to upload bill or take a photo',
-      uploadHint: 'JPEG, PNG, or WebP up to 5 MB',
+      uploadHint: 'JPEG, PNG, or WebP (must be under 4 MB; larger photos auto-compress)',
+      compressing: 'Optimizing photo under 4 MB...',
+      unsupportedTypeError: 'Unsupported file type. Please upload a JPEG, PNG, or WebP image.',
+      tooLargeError: 'Image could not be compressed under 4 MB. Please upload a smaller photo.',
       scanBtn: 'Read Bill & Save Entries',
       scanning: 'Scanning bill with Vision AI...',
       exportCsvBtn: 'Export CSV',
@@ -304,7 +310,10 @@ export const COPY: Record<Language, UIStrings> = {
       subtitle: 'दुकान की पर्ची या हाथ से लिखे खाते की फ़ोटो अपलोड करें। गोपनीय नंबर स्वतः छिपा दिए जाते हैं।',
       founderLabel: 'उद्यमी / दुकान का नाम',
       uploadTitle: 'रसीद अपलोड करें या फ़ोटो खींचें',
-      uploadHint: 'JPEG, PNG या WebP (अधिकतम 5 MB)',
+      uploadHint: 'JPEG, PNG या WebP (4 MB से कम; बड़ी फ़ोटो स्वतः कंप्रेस होंगी)',
+      compressing: 'फ़ोटो को 4 MB से कम आकार में बदला जा रहा है...',
+      unsupportedTypeError: 'कृपया केवल JPEG, PNG या WebP फ़ोटो अपलोड करें।',
+      tooLargeError: 'फ़ोटो को 4 MB से कम नहीं किया जा सका। कृपया छोटी फ़ोटो अपलोड करें।',
       scanBtn: 'पर्ची पढ़ें और सेव करें',
       scanning: 'AI से पर्ची पढ़ी जा रही है...',
       exportCsvBtn: 'CSV डाउनलोड',
@@ -413,7 +422,10 @@ export const COPY: Record<Language, UIStrings> = {
       subtitle: 'கடை ரசீது அல்லது கையெழுத்து கணக்குப் புத்தகத்தைப் பதிவேற்றுங்கள். தனிப்பட்ட எண்கள் தானாக மறைக்கப்படும்.',
       founderLabel: 'உரிமையாளர் / கடை பெயர்',
       uploadTitle: 'ரசீதைப் பதிவேற்றவும் அல்லது புகைப்படம் எடுக்கவும்',
-      uploadHint: 'JPEG, PNG, அல்லது WebP (அதிகபட்சம் 5 MB)',
+      uploadHint: 'JPEG, PNG, அல்லது WebP (4 MB-க்கு குறைவு; பெரிய படங்கள் தானாகச் சுருக்கப்படும்)',
+      compressing: 'படத்தின் அளவு 4 MB-க்குக் கீழ் குறைக்கப்படுகிறது...',
+      unsupportedTypeError: 'JPEG, PNG, அல்லது WebP படத்தை மட்டும் பதிவேற்றவும்.',
+      tooLargeError: 'படத்தை 4 MB-க்குக் கீழ் சுருக்க முடியவில்லை. சிறிய படத்தைப் பதிவேற்றவும்.',
       scanBtn: 'ரசீதைப் படித்து சேமி',
       scanning: 'AI மூலம் ரசீது படிக்கப்படுகிறது...',
       exportCsvBtn: 'CSV பதிவிறக்கம்',
