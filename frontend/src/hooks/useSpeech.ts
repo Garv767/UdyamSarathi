@@ -60,6 +60,7 @@ function findBestVoice(voices: SpeechSynthesisVoice[], locale: string): SpeechSy
 
 export function useSpeech(language: Language) {
   const [isListening, setIsListening] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -143,6 +144,7 @@ export function useSpeech(language: Language) {
           mediaStreamRef.current = null;
           const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
           if (blob.size === 0) return;
+          setIsTranscribing(true);
           try {
             const res = await transcribeAudio(blob, language);
             if (res.transcript.trim()) {
@@ -150,6 +152,8 @@ export function useSpeech(language: Language) {
             }
           } catch (err) {
             setSpeechError(err instanceof Error ? err.message : 'audio_failed');
+          } finally {
+            setIsTranscribing(false);
           }
         };
 
@@ -270,6 +274,7 @@ export function useSpeech(language: Language) {
     usingAudioFallback: !webSpeechSupported && audioFallbackSupported,
     hasMatchingVoice,
     isListening,
+    isTranscribing,
     isSpeaking,
     speechError,
     startListening,

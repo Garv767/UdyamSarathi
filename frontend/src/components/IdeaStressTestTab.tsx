@@ -68,7 +68,13 @@ export function IdeaStressTestTab({
   onFinancialsUpdate,
 }: IdeaStressTestTabProps) {
   const t = COPY[language];
-  const { speechSupported, isListening, speechError, startListening } = useSpeech(language);
+  const {
+    speechSupported,
+    isListening,
+    isTranscribing,
+    speechError,
+    startListening,
+  } = useSpeech(language);
 
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
@@ -324,6 +330,7 @@ export function IdeaStressTestTab({
           <MicButton
             language={language}
             isListening={isListening}
+            isTranscribing={isTranscribing}
             supported={speechSupported}
             onClick={() =>
               startListening((transcript) => {

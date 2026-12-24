@@ -13,7 +13,12 @@ import {
   Square,
 } from 'lucide-react';
 import { useSpeech } from '../hooks/useSpeech';
-import { formatINR, isSafeHttpsUrl, matchSchemes } from '../lib/api';
+import {
+  fetchSchemesCatalog,
+  formatINR,
+  isSafeHttpsUrl,
+  matchSchemes,
+} from '../lib/api';
 import { COPY } from '../lib/i18n';
 import { buildSchemesChecklistWhatsAppUrl } from '../lib/share';
 import type {
@@ -192,7 +197,7 @@ function loadCheckedDocs(): Record<string, boolean> {
 
 export function SchemesFinderTab({ language, financials }: SchemesFinderTabProps) {
   const t = COPY[language];
-  const { speechSupported, isListening, startListening } = useSpeech(language);
+  const { speechSupported, isListening, isTranscribing, startListening } = useSpeech(language);
 
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -230,7 +235,36 @@ export function SchemesFinderTab({ language, financials }: SchemesFinderTabProps
       });
       setResult(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Scheme lookup failed');
+      // Offline / rural 4G fallback: read service-worker cached /api/schemes/catalog
+      try {
+        const catalog = await fetchSchemesCatalog();
+        const terms = searchText
+          .toLowerCase()
+          .split(/\s+/)
+          .filter((w) => w.length >= 2);
+        const scored = catalog.schemes
+          .map((scheme) => {
+            const hay = `${scheme.scheme_name} ${scheme.category} ${scheme.target_segment} ${scheme.summary_en} ${scheme.summary_hi} ${scheme.summary_ta}`.toLowerCase();
+            const hits = terms.reduce((acc, term) => acc + (hay.includes(term) ? 1 : 0), 0);
+            return { scheme, hits };
+          })
+          .sort((a, b) => b.hits - a.hits)
+          .slice(0, 3)
+          .map((x) => x.scheme);
+        const checklist = Array.from(
+          new Set(scored.flatMap((s) => s.documents_required))
+        );
+        setResult({
+          schemes: scored,
+          grounded_answer:
+            'Offline mode: showing cached verified schemes from this device. Reconnect for live AI synthesis.',
+          checklist,
+          retrieval_mode: 'keyword_fallback',
+          pii_redacted_counts: { aadhaar: 0, pan: 0, phone: 0 },
+        });
+      } catch {
+        setError(err instanceof Error ? err.message : 'Scheme lookup failed');
+      }
     } finally {
       setLoading(false);
     }
@@ -303,6 +337,7 @@ export function SchemesFinderTab({ language, financials }: SchemesFinderTabProps
           <MicButton
             language={language}
             isListening={isListening}
+            isTranscribing={isTranscribing}
             supported={speechSupported}
             compact
             onClick={() =>

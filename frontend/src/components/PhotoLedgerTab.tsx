@@ -84,7 +84,7 @@ const EMPTY_MANUAL_DRAFT: EditDraft = {
 
 export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps) {
   const t = COPY[language];
-  const { speechSupported, isListening, startListening } = useSpeech(language);
+  const { speechSupported, isListening, isTranscribing, startListening } = useSpeech(language);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pickSeqRef = useRef(0);
 
@@ -105,14 +105,9 @@ export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Voice-to-Ledger + Manual Add state
+  // Voice-to-Ledger state (manual entry uses the unified localized form above)
   const [voiceNote, setVoiceNote] = useState('');
   const [parsingVoice, setParsingVoice] = useState(false);
-  const [manualItem, setManualItem] = useState('');
-  const [manualType, setManualType] = useState<'sale' | 'expense'>('sale');
-  const [manualQty, setManualQty] = useState('1');
-  const [manualPrice, setManualPrice] = useState('');
-  const [addingManual, setAddingManual] = useState(false);
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
@@ -319,37 +314,6 @@ export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps
       setError(err instanceof Error ? err.message : 'Could not parse voice note');
     } finally {
       setParsingVoice(false);
-    }
-  };
-
-  const handleManualAdd = async () => {
-    const qty = Number(manualQty);
-    const price = Number(manualPrice);
-    if (!manualItem.trim() || !Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price < 0) {
-      setError('Enter an item name, positive quantity, and valid unit price.');
-      return;
-    }
-    setAddingManual(true);
-    setError(null);
-    setSuccessMsg(null);
-    try {
-      const res = await createLedgerEntry({
-        founder_name: founderName,
-        language_pref: language,
-        item_name: manualItem.trim(),
-        entry_type: manualType,
-        quantity: qty,
-        unit_price_inr: price,
-      });
-      applyLedgerState(res.entries, res.summary);
-      setManualItem('');
-      setManualQty('1');
-      setManualPrice('');
-      setSuccessMsg('Manual entry saved and daily profit updated.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add entry');
-    } finally {
-      setAddingManual(false);
     }
   };
 
@@ -780,20 +744,21 @@ export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps
         )}
       </section>
 
-      {/* Voice-to-Ledger & Manual Entry Card */}
+      {/* Voice-to-Ledger Card */}
       <section className="rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-              Voice-to-Ledger &amp; Add Manual Entry
+              Voice-to-Ledger (Speak Your Daily Bahi-Khata)
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              No printed bill? Speak sales &amp; expenses (e.g., &ldquo;आज 12 ब्लाउज़ सिले ₹250 में और ₹400 का धागा खरीदा&rdquo;) or add directly.
+              No printed bill? Speak sales &amp; expenses (e.g., &ldquo;आज 12 ब्लाउज़ सिले ₹250 में और ₹400 का धागा खरीदा&rdquo;) or use &ldquo;{t.ledger.manualAddToggle}&rdquo; above.
             </p>
           </div>
           <MicButton
             language={language}
             isListening={isListening}
+            isTranscribing={isTranscribing}
             supported={speechSupported}
             compact
             onClick={() =>
@@ -825,55 +790,6 @@ export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps
           >
             {parsingVoice ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
             <span>Parse &amp; Save</span>
-          </button>
-        </div>
-
-        <div className="border-t border-slate-100 dark:border-slate-800 pt-3 grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-          <input
-            type="text"
-            value={manualItem}
-            onChange={(e) => setManualItem(e.target.value)}
-            placeholder="Item name"
-            aria-label="Manual item name"
-            className="sm:col-span-4 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-sm"
-          />
-          <select
-            value={manualType}
-            onChange={(e) => setManualType(e.target.value as 'sale' | 'expense')}
-            aria-label="Manual entry type"
-            className="sm:col-span-2 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 text-sm font-semibold"
-          >
-            <option value="sale">{t.ledger.table.sale}</option>
-            <option value="expense">{t.ledger.table.expense}</option>
-          </select>
-          <input
-            type="number"
-            min="0.01"
-            step="any"
-            value={manualQty}
-            onChange={(e) => setManualQty(e.target.value)}
-            placeholder="Qty"
-            aria-label="Manual quantity"
-            className="sm:col-span-2 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-sm"
-          />
-          <input
-            type="number"
-            min="0"
-            step="any"
-            value={manualPrice}
-            onChange={(e) => setManualPrice(e.target.value)}
-            placeholder="₹ Unit Price"
-            aria-label="Manual unit price"
-            className="sm:col-span-2 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-sm"
-          />
-          <button
-            type="button"
-            disabled={addingManual || !manualItem.trim() || !manualPrice}
-            onClick={() => void handleManualAdd()}
-            className="sm:col-span-2 min-h-[44px] rounded-xl bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-1"
-          >
-            {addingManual ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-            <span>Add</span>
           </button>
         </div>
       </section>

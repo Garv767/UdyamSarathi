@@ -115,6 +115,14 @@ export function recalculateStressTest(
   });
 }
 
+export function fetchSchemesCatalog(): Promise<{ schemes: SchemeMatchResponse['schemes']; count: number }> {
+  return request<{ schemes: SchemeMatchResponse['schemes']; count: number }>(
+    '/api/schemes/catalog',
+    undefined,
+    10000
+  );
+}
+
 export function matchSchemes(payload: {
   query: string;
   language: Language;

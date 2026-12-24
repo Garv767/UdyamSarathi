@@ -1,5 +1,12 @@
-const CACHE_NAME = 'udyamsarathi-v1';
-const APP_SHELL = ['/', '/index.html', '/favicon.svg', '/manifest.json'];
+const CACHE_NAME = 'udyamsarathi-v2';
+const APP_SHELL = [
+  '/',
+  '/index.html',
+  '/favicon.svg',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/manifest.json',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
