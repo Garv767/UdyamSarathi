@@ -46,6 +46,30 @@ export interface UIStrings {
     };
     unitsPerMonth: string;
     perMonth: string;
+    whatIf: {
+      title: string;
+      subtitle: string;
+      resetBtn: string;
+      refreshAdviceBtn: string;
+      refreshingAdvice: string;
+      recalculating: string;
+      modifiedBadge: string;
+      monthlyUnits: string;
+      sellingPrice: string;
+      variableCost: string;
+      capex: string;
+      fixedCost: string;
+      tenureMonths: string;
+      interestRate: string;
+      areaLabel: string;
+      areaRural: string;
+      areaUrban: string;
+      sectorLabel: string;
+      sectorMfg: string;
+      sectorService: string;
+      specialCategory: string;
+      monthsUnit: string;
+    };
   };
   schemes: {
     title: string;
@@ -60,6 +84,7 @@ export interface UIStrings {
     };
     guidanceTitle: string;
     checklistTitle: string;
+    clearChecklist: string;
     portalLink: string;
     maxLimit: string;
     retrievalLabel: string;
@@ -159,6 +184,30 @@ export const COPY: Record<Language, UIStrings> = {
       },
       unitsPerMonth: 'units/mo',
       perMonth: '/mo',
+      whatIf: {
+        title: 'What-If Scenario Sliders',
+        subtitle: 'Adjust price, volume, capex, or loan terms — Python updates every figure instantly.',
+        resetBtn: 'Reset',
+        refreshAdviceBtn: 'Update AI Advice',
+        refreshingAdvice: 'Updating advice...',
+        recalculating: 'Recalculating...',
+        modifiedBadge: 'Modified',
+        monthlyUnits: 'Monthly Sales Volume',
+        sellingPrice: 'Selling Price / Unit',
+        variableCost: 'Variable Cost / Unit',
+        capex: 'Machinery / Capex',
+        fixedCost: 'Monthly Fixed Cost',
+        tenureMonths: 'Loan Tenure',
+        interestRate: 'Interest Rate (p.a.)',
+        areaLabel: 'Location',
+        areaRural: 'Rural',
+        areaUrban: 'Urban',
+        sectorLabel: 'Sector',
+        sectorMfg: 'Manufacturing',
+        sectorService: 'Service',
+        specialCategory: 'Special Category (Women / SC / ST / OBC / PwD)',
+        monthsUnit: 'mo',
+      },
     },
     schemes: {
       title: 'Government Schemes & Licenses',
@@ -173,6 +222,7 @@ export const COPY: Record<Language, UIStrings> = {
       },
       guidanceTitle: 'Grounded Guidance',
       checklistTitle: 'Interactive Document Checklist',
+      clearChecklist: 'Clear checked',
       portalLink: 'Official Portal',
       maxLimit: 'Max Limit',
       retrievalLabel: 'Retrieval',
@@ -271,6 +321,30 @@ export const COPY: Record<Language, UIStrings> = {
       },
       unitsPerMonth: 'यूनिट/माह',
       perMonth: '/माह',
+      whatIf: {
+        title: 'बदलाव करके देखें (What-If स्लाइडर)',
+        subtitle: 'कीमत, बिक्री, मशीन खर्च या किस्त की अवधि बदलें — Python तुरंत सटीक आंकड़े अपडेट करेगा।',
+        resetBtn: 'मूल मान पर रीसेट करें',
+        refreshAdviceBtn: 'नई संख्याओं पर AI सलाह लें',
+        refreshingAdvice: 'सलाह अपडेट हो रही है...',
+        recalculating: 'गणना हो रही है...',
+        modifiedBadge: 'बदला हुआ',
+        monthlyUnits: 'मासिक बिक्री मात्रा',
+        sellingPrice: 'बिक्री मूल्य / यूनिट',
+        variableCost: 'कच्चा माल / यूनिट',
+        capex: 'मशीन / सेटअप लागत',
+        fixedCost: 'मासिक तय खर्च',
+        tenureMonths: 'लोन अवधि',
+        interestRate: 'ब्याज दर (वार्षिक)',
+        areaLabel: 'क्षेत्र',
+        areaRural: 'ग्रामीण',
+        areaUrban: 'शहरी',
+        sectorLabel: 'श्रेणी',
+        sectorMfg: 'निर्माण (Manufacturing)',
+        sectorService: 'सेवा (Service)',
+        specialCategory: 'विशेष श्रेणी (महिला / SC / ST / OBC / दिव्यांग)',
+        monthsUnit: 'माह',
+      },
     },
     schemes: {
       title: 'सरकारी योजनाएँ और लाइसेंस',
@@ -285,6 +359,7 @@ export const COPY: Record<Language, UIStrings> = {
       },
       guidanceTitle: 'सत्यापित मार्गदर्शन',
       checklistTitle: 'दस्तावेज़ चेकलिस्ट',
+      clearChecklist: 'निशान हटाएं',
       portalLink: 'आधिकारिक पोर्टल',
       maxLimit: 'अधिकतम सीमा',
       retrievalLabel: 'खोज मोड',
@@ -383,6 +458,30 @@ export const COPY: Record<Language, UIStrings> = {
       },
       unitsPerMonth: 'அலகு/மாதம்',
       perMonth: '/மாதம்',
+      whatIf: {
+        title: 'மாற்றம் செய்து பாருங்கள் (What-If)',
+        subtitle: 'விலை, விற்பனை அளவு, இயந்திரச் செலவு அல்லது கடன் காலத்தை மாற்றுங்கள் — Python உடனே கணக்கிடும்.',
+        resetBtn: 'முதலுக்குத் திரும்பு',
+        refreshAdviceBtn: 'புதிய எண்களுக்கு AI ஆலோசனை',
+        refreshingAdvice: 'ஆலோசனை புதுப்பிக்கப்படுகிறது...',
+        recalculating: 'கணக்கிடுகிறது...',
+        modifiedBadge: 'மாற்றப்பட்டது',
+        monthlyUnits: 'மாதாந்திர விற்பனை அளவு',
+        sellingPrice: 'விற்பனை விலை / அலகு',
+        variableCost: 'மூலப்பொருள் செலவு / அலகு',
+        capex: 'இயந்திரம் / மூலதனச் செலவு',
+        fixedCost: 'மாதாந்திர நிலையான செலவு',
+        tenureMonths: 'கடன் காலம்',
+        interestRate: 'வட்டி விகிதம் (ஆண்டு)',
+        areaLabel: 'பகுதி',
+        areaRural: 'கிராமப்புறம்',
+        areaUrban: 'நகர்ப்புறம்',
+        sectorLabel: 'துறை',
+        sectorMfg: 'உற்பத்தி',
+        sectorService: 'சேவை',
+        specialCategory: 'சிறப்புப் பிரிவு (பெண்கள் / SC / ST / OBC / PwD)',
+        monthsUnit: 'மாதம்',
+      },
     },
     schemes: {
       title: 'அரசுத் திட்டங்கள் & உரிமங்கள்',
@@ -397,6 +496,7 @@ export const COPY: Record<Language, UIStrings> = {
       },
       guidanceTitle: 'சரிபார்க்கப்பட்ட வழிகாட்டல்',
       checklistTitle: 'ஆவணப் பட்டியல்',
+      clearChecklist: 'அனைத்தையும் நீக்கு',
       portalLink: 'அதிகாரப்பூர்வ தளம்',
       maxLimit: 'அதிகபட்ச வரம்பு',
       retrievalLabel: 'தேடல் முறை',

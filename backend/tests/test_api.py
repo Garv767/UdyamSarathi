@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from main import MAX_IMAGE_BYTES, app
 from services import db as db_service
+from services import llm as llm_service
 from services.db import insert_ledger_entries, reset_db_state
 from services.llm import (
     LedgerOCRResult,
@@ -316,3 +317,69 @@ def test_ledger_seed_create_edit_and_admin_reset(
     )
     assert ok_resp.status_code == 200
     assert ok_resp.json()["summary"]["entry_count"] == 0
+
+
+def test_recalculate_endpoint_is_deterministic_without_llm_key(client: TestClient):
+    resp = client.post(
+        "/api/advisor/recalculate",
+        json={
+            "inputs": {
+                "sector": "manufacturing",
+                "area_type": "rural",
+                "is_special_category": True,
+                "capex_inr": 200000,
+                "monthly_fixed_cost_inr": 15000,
+                "unit_selling_price_inr": 120,
+                "unit_variable_cost_inr": 60,
+                "expected_monthly_units": 600,
+                "annual_interest_rate_pct": 10.5,
+                "tenure_months": 60,
+            },
+            "language": "en",
+            "refresh_advice": False,
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["financials"]["total_project_cost_inr"] == 353000.0
+    assert data["financials"]["govt_subsidy_pct"] == 35.0
+    assert "advice_text" not in data
+
+
+def test_gemini_fallback_retries_503_and_429_but_stops_on_403(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.8-flash")
+    monkeypatch.setenv("GEMINI_FALLBACK_MODELS", "gemini-3.7-flash,gemini-3.6-flash")
+
+    class _FakeApiError(RuntimeError):
+        def __init__(self, code: int, message: str) -> None:
+            super().__init__(message)
+            self.code = code
+
+    called_models: list[str] = []
+
+    class _FakeModels:
+        def generate_content(self, *, model: str, **_kwargs):
+            called_models.append(model)
+            if model == "gemini-3.8-flash":
+                raise _FakeApiError(503, "UNAVAILABLE: high demand")
+            if model == "gemini-3.7-flash":
+                raise _FakeApiError(429, "RESOURCE_EXHAUSTED")
+            return type("Resp", (), {"text": "OK"})()
+
+    fake_client = type("Client", (), {"models": _FakeModels()})()
+    res = llm_service._generate_content_fast(fake_client, contents="hi")
+    assert res.text == "OK"
+    assert called_models == ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash"]
+
+    # Non-retryable 403 must abort immediately without trying fallbacks
+    called_models.clear()
+
+    class _AuthFailModels:
+        def generate_content(self, *, model: str, **_kwargs):
+            called_models.append(model)
+            raise _FakeApiError(403, "PERMISSION_DENIED")
+
+    auth_client = type("Client", (), {"models": _AuthFailModels()})()
+    with pytest.raises(_FakeApiError):
+        llm_service._generate_content_fast(auth_client, contents="hi")
+    assert called_models == ["gemini-3.8-flash"]

@@ -9,6 +9,7 @@ instead raises ``LLMNotConfiguredError`` (mapped to HTTP 503) unless
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from typing import Any, Literal
@@ -17,7 +18,15 @@ from pydantic import BaseModel, Field
 
 from calculator import UnitEconomicsInput
 
+logger = logging.getLogger(__name__)
+
 PLACEHOLDER_KEYS = {"", "your_gemini_api_key_here", "changeme", "none"}
+DEFAULT_FALLBACK_MODELS = (
+    "gemini-3.7-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+)
 
 LANGUAGE_NAMES = {
     "hi": "Hindi (Devanagari script, simple everyday phrasing)",
@@ -81,6 +90,29 @@ def get_fallback_model_name() -> str:
         os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite").strip()
         or "gemini-3.5-flash-lite"
     )
+
+
+def get_model_candidates() -> list[str]:
+    """Return ordered list of Gemini models: primary plus deduplicated fallbacks."""
+    primary = get_model_name()
+    raw_fallbacks = os.getenv("GEMINI_FALLBACK_MODELS")
+    if raw_fallbacks is None:
+        explicit_single = os.getenv("GEMINI_FALLBACK_MODEL", "").strip()
+        fallbacks = (
+            [explicit_single, *DEFAULT_FALLBACK_MODELS]
+            if explicit_single
+            else list(DEFAULT_FALLBACK_MODELS)
+        )
+    elif raw_fallbacks.strip().lower() in {"", "none", "off", "false"}:
+        fallbacks = []
+    else:
+        fallbacks = [m.strip() for m in raw_fallbacks.split(",") if m.strip()]
+
+    ordered: list[str] = []
+    for model in [primary, *fallbacks]:
+        if model and model not in ordered:
+            ordered.append(model)
+    return ordered
 
 
 def get_embedding_model() -> str:
@@ -195,17 +227,33 @@ def _call_model_fast(client: Any, model: str, contents: Any, **config_kwargs: An
         raise
 
 
+def _is_non_retryable_auth_error(exc: Exception) -> bool:
+    """Return True for invalid API key / permission errors that should fail immediately."""
+    code = getattr(exc, "code", None)
+    if code is None:
+        code = getattr(exc, "status_code", None)
+    if isinstance(code, int) and code in {401, 403}:
+        return True
+    return classify_llm_error(exc) in {"API_KEY_INVALID", "PERMISSION_DENIED"}
+
+
 def _generate_content_fast(client: Any, contents: Any, **config_kwargs: Any) -> Any:
-    """Call primary Gemini model, failing over to ``GEMINI_FALLBACK_MODEL`` on errors."""
-    primary = get_model_name()
-    fallback = get_fallback_model_name()
-    try:
-        return _call_model_fast(client, primary, contents, **config_kwargs)
-    except Exception as exc:
-        if fallback and fallback != primary:
-            # Fail over cleanly on 5xx, timeout, 404, 429, or schema glitches on primary
-            return _call_model_fast(client, fallback, contents, **config_kwargs)
-        raise exc
+    """Call primary Gemini model, failing over across fallback models on 5xx/429/timeout."""
+    candidates = get_model_candidates()
+    for idx, model_name in enumerate(candidates):
+        try:
+            return _call_model_fast(client, model_name, contents, **config_kwargs)
+        except Exception as exc:
+            has_next = idx < len(candidates) - 1
+            if has_next and not _is_non_retryable_auth_error(exc):
+                logger.warning(
+                    "Gemini model '%s' failed (%s); falling back to '%s'.",
+                    model_name,
+                    classify_llm_error(exc),
+                    candidates[idx + 1],
+                )
+                continue
+            raise
 
 
 def _parse_structured_response(response: Any, schema_cls: type[BaseModel]) -> BaseModel:

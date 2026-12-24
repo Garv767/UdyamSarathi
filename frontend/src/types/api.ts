@@ -75,6 +75,14 @@ export interface StressTestResponse {
   pii_redacted_counts: PIIRedactedCounts;
 }
 
+export interface RecalculateResponse {
+  extracted_inputs: UnitEconomicsInput;
+  financials: FinancialEvaluation;
+  language: Language;
+  advice_text?: string;
+  pii_redacted_counts?: PIIRedactedCounts;
+}
+
 export interface SchemeRecord {
   scheme_code: string;
   scheme_name: string;

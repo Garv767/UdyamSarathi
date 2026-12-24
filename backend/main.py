@@ -107,6 +107,14 @@ class StressTestRequest(BaseModel):
     overrides: dict[str, Any] | None = None
 
 
+class RecalculateRequest(BaseModel):
+    inputs: UnitEconomicsInput
+    language: Literal["hi", "ta", "en"] = "hi"
+    message: str = Field(default="", max_length=4000)
+    assumptions: list[str] = Field(default_factory=list)
+    refresh_advice: bool = False
+
+
 class SchemeMatchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=1500)
     language: Literal["hi", "ta", "en"] = "hi"
@@ -229,6 +237,38 @@ def advisor_stress_test(payload: StressTestRequest) -> dict[str, Any]:
         "language": payload.language,
         "pii_redacted_counts": total_pii,
     }
+
+
+@app.post("/api/advisor/recalculate")
+def advisor_recalculate(payload: RecalculateRequest) -> dict[str, Any]:
+    """Recompute deterministic unit economics for What-If sliders (zero LLM extraction)."""
+    financials = evaluate_business_viability(payload.inputs)
+    response: dict[str, Any] = {
+        "extracted_inputs": payload.inputs.model_dump(),
+        "financials": financials,
+        "language": payload.language,
+    }
+
+    if payload.refresh_advice:
+        clean_message, msg_pii = redact_pii(sanitize_text(payload.message, 4000))
+        clean_assumptions, assumption_pii = redact_nested(payload.assumptions)
+        try:
+            advice_text = generate_advisor_explanation(
+                message=clean_message or "Scenario simulation",
+                language=payload.language,
+                inputs=payload.inputs.model_dump(),
+                assumptions=clean_assumptions,
+                financials=financials,
+            )
+        except LLMNotConfiguredError as exc:
+            raise _handle_llm_error(exc) from exc
+        except Exception as exc:
+            logger.warning("Advisor recalculation explanation failed (%s); returning verified template.", exc)
+            advice_text = _demo_advisor_explanation(payload.language, financials)
+        response["advice_text"] = advice_text
+        response["pii_redacted_counts"] = merge_counts(msg_pii, assumption_pii)
+
+    return response
 
 
 @app.post("/api/schemes/match")
