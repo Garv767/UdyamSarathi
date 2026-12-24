@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -10,11 +10,17 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useSpeech } from '../hooks/useSpeech';
-import { formatINR, runStressTest } from '../lib/api';
+import { formatINR, recalculateStressTest, runStressTest } from '../lib/api';
 import { COPY, SAMPLE_PERSONAS } from '../lib/i18n';
-import type { Language, PitchDraftState, StressTestResponse } from '../types/api';
+import type {
+  Language,
+  PitchDraftState,
+  StressTestResponse,
+  UnitEconomicsInput,
+} from '../types/api';
 import { ListenButton } from './ListenButton';
 import { MicButton } from './MicButton';
+import { WhatIfSliders } from './WhatIfSliders';
 
 interface IdeaStressTestTabProps {
   language: Language;
@@ -60,10 +66,27 @@ export function IdeaStressTestTab({
 
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [recalculating, setRecalculating] = useState(false);
+  const [refreshingAdvice, setRefreshingAdvice] = useState(false);
   const [slowNotice, setSlowNotice] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [baseline, setBaseline] = useState<StressTestResponse | null>(null);
   const [result, setResult] = useState<StressTestResponse | null>(null);
+  const [scenarioInputs, setScenarioInputs] = useState<UnitEconomicsInput | null>(null);
+
+  const debounceRef = useRef<number | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const calcSeqRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current);
+      }
+      abortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     if (!loading) {
@@ -74,6 +97,17 @@ export function IdeaStressTestTab({
     return () => window.clearTimeout(timer);
   }, [loading]);
 
+  const clearPendingRecalc = () => {
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    abortRef.current?.abort();
+    abortRef.current = null;
+    calcSeqRef.current += 1;
+    setRecalculating(false);
+  };
+
   const handleAnalyze = async (
     overrideMsg?: string,
     overrideLang?: Language,
@@ -81,6 +115,7 @@ export function IdeaStressTestTab({
   ) => {
     const text = (overrideMsg ?? message).trim();
     if (!text) return;
+    clearPendingRecalc();
     setLoading(true);
     setError(null);
     setSuccessMsg(null);
@@ -90,7 +125,9 @@ export function IdeaStressTestTab({
         language: overrideLang ?? language,
         overrides,
       });
+      setBaseline(res);
       setResult(res);
+      setScenarioInputs(res.extracted_inputs);
       setSuccessMsg('Viability check complete — financial metrics calculated deterministically in Python.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Analysis failed. Please try again.');
@@ -98,6 +135,95 @@ export function IdeaStressTestTab({
       setLoading(false);
     }
   };
+
+  const handleScenarioChange = (nextInputs: UnitEconomicsInput) => {
+    setScenarioInputs(nextInputs);
+    setError(null);
+
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+    }
+    abortRef.current?.abort();
+
+    const seq = ++calcSeqRef.current;
+    setRecalculating(true);
+    debounceRef.current = window.setTimeout(() => {
+      const controller = new AbortController();
+      abortRef.current = controller;
+      recalculateStressTest(
+        { inputs: nextInputs, language, refresh_advice: false },
+        controller.signal
+      )
+        .then((res) => {
+          if (calcSeqRef.current !== seq) return;
+          setResult((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  extracted_inputs: res.extracted_inputs,
+                  financials: res.financials,
+                }
+              : prev
+          );
+        })
+        .catch((err) => {
+          if (controller.signal.aborted || calcSeqRef.current !== seq) return;
+          setError(err instanceof Error ? err.message : 'Recalculation failed');
+        })
+        .finally(() => {
+          if (calcSeqRef.current === seq) {
+            setRecalculating(false);
+          }
+        });
+    }, 150);
+  };
+
+  const handleResetScenario = () => {
+    if (!baseline) return;
+    clearPendingRecalc();
+    setError(null);
+    setScenarioInputs(baseline.extracted_inputs);
+    setResult(baseline);
+  };
+
+  const handleRefreshAdvice = async () => {
+    if (!scenarioInputs || !result) return;
+    clearPendingRecalc();
+    setRefreshingAdvice(true);
+    setError(null);
+    try {
+      const res = await recalculateStressTest({
+        inputs: scenarioInputs,
+        language,
+        message: message.trim(),
+        assumptions: result.assumptions,
+        refresh_advice: true,
+      });
+      setResult((prev) =>
+        prev
+          ? {
+              ...prev,
+              extracted_inputs: res.extracted_inputs,
+              financials: res.financials,
+              language: res.language,
+              advice_text: res.advice_text ?? prev.advice_text,
+            }
+          : prev
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not refresh advice');
+    } finally {
+      setRefreshingAdvice(false);
+    }
+  };
+
+  const isScenarioModified = Boolean(
+    baseline &&
+      scenarioInputs &&
+      (Object.keys(baseline.extracted_inputs) as Array<keyof UnitEconomicsInput>).some(
+        (key) => baseline.extracted_inputs[key] !== scenarioInputs[key]
+      )
+  );
 
   const handlePersonaClick = (persona: (typeof SAMPLE_PERSONAS)[number]) => {
     onLanguageChange(persona.language);
@@ -335,6 +461,21 @@ export function IdeaStressTestTab({
               </p>
             </div>
           </div>
+
+          {/* What-If Interactive Sliders */}
+          {baseline && scenarioInputs && (
+            <WhatIfSliders
+              language={language}
+              inputs={scenarioInputs}
+              baselineInputs={baseline.extracted_inputs}
+              recalculating={recalculating}
+              refreshingAdvice={refreshingAdvice}
+              isModified={isScenarioModified}
+              onChange={handleScenarioChange}
+              onReset={handleResetScenario}
+              onRefreshAdvice={() => void handleRefreshAdvice()}
+            />
+          )}
 
           {/* Lock-in note + Mudra Tier */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

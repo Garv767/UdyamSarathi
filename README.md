@@ -151,7 +151,9 @@ npm run build
 | Variable | Default | Purpose |
 |---|---|---|
 | `GEMINI_API_KEY` | *(required for live AI)* | Google GenAI API key. Returns HTTP `503` if missing unless `DEMO_MODE=true`. |
-| `GEMINI_MODEL` | `gemini-3.8-flash` | Configurable Gemini model for extraction, advice, pitch, and Vision OCR. |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | Configurable primary Gemini model for extraction, advice, pitch, and Vision OCR. |
+| `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | Single fallback Gemini model override (prepended to `GEMINI_FALLBACK_MODELS`). |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3.7-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite` | Automatic fallback chain used on `503`/`429`/timeout errors. |
 | `GEMINI_EMBEDDING_MODEL` | `gemini-embedding-001` | Embedding model used for RAG queries and seeding. |
 | `EMBEDDING_DIMENSIONS` | `768` | Explicitly passed as `output_dimensionality` to match `vector(768)`. |
 | `DATABASE_URL` | *(empty)* | Optional PostgreSQL connection string (`pgvector`). Empty = SQLite fallback. |
@@ -166,6 +168,7 @@ For the frontend in production, optionally set `VITE_API_BASE_URL=https://your-r
 
 - `GET /api/health` — Returns `{ status, db_mode, llm_configured, demo_mode, scheme_count }`.
 - `POST /api/advisor/stress-test` — Redacts PII → extracts structured parameters → runs Python `calculator.py` → explains exact figures in `hi` / `ta` / `en`.
+- `POST /api/advisor/recalculate` — Pure-Python deterministic recalculation for interactive What-If sliders (plus optional AI advice refresh).
 - `POST /api/schemes/match` — Redacts PII → retrieves top-k verified schemes (`pgvector` / `memory_embedding` / `keyword_fallback`) → returns cited portals & checklist.
 - `POST /api/pitch/generate` — Generates bilingual bank-ready report (Hindi/Tamil + English) strictly echoing provided financial figures.
 - `POST /api/ledger/ocr` — Validates image (JPEG/PNG/WebP < 4 MB) → Gemini Vision OCR → redacts PII → stores entries → returns daily totals.

@@ -5,6 +5,7 @@ import type {
   LedgerListResponse,
   LedgerOCRResponse,
   LoanPitchResponse,
+  RecalculateResponse,
   SchemeMatchResponse,
   StressTestResponse,
   UnitEconomicsInput,
@@ -18,7 +19,20 @@ async function request<T>(
   timeoutMs = 45000
 ): Promise<T> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const externalSignal = init?.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, {
@@ -26,7 +40,10 @@ async function request<T>(
       signal: controller.signal,
     });
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
+    if (externalSignal?.aborted && !timedOut) {
+      throw err;
+    }
+    if (timedOut || (err instanceof DOMException && err.name === 'AbortError')) {
       throw new Error(
         `Request timed out after ${Math.round(timeoutMs / 1000)}s. Please try again.`
       );
@@ -36,6 +53,9 @@ async function request<T>(
     );
   } finally {
     window.clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
   }
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
@@ -65,6 +85,24 @@ export function runStressTest(payload: {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
+  });
+}
+
+export function recalculateStressTest(
+  payload: {
+    inputs: UnitEconomicsInput;
+    language: Language;
+    message?: string;
+    assumptions?: string[];
+    refresh_advice?: boolean;
+  },
+  signal?: AbortSignal
+): Promise<RecalculateResponse> {
+  return request<RecalculateResponse>('/api/advisor/recalculate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
   });
 }
 

@@ -179,24 +179,40 @@ export function App() {
         </div>
       )}
 
-      {/* Main Content */}
+      {/* Main Content — keep tabs mounted so inputs, sliders, results & drafts survive switches */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-5 sm:py-6">
         {notFound ? (
           <NotFoundPage onGoHome={handleGoHome} />
         ) : (
           <>
-            {activeTab === 'advisor' && (
+            <div
+              className={activeTab === 'advisor' ? 'block' : 'hidden no-print'}
+              aria-hidden={activeTab !== 'advisor'}
+            >
               <IdeaStressTestTab
                 language={language}
                 onLanguageChange={setLanguage}
                 onSendToPitch={handleSendToPitch}
               />
-            )}
-            {activeTab === 'schemes' && <SchemesFinderTab language={language} />}
-            {activeTab === 'pitch' && (
+            </div>
+            <div
+              className={activeTab === 'schemes' ? 'block' : 'hidden no-print'}
+              aria-hidden={activeTab !== 'schemes'}
+            >
+              <SchemesFinderTab language={language} />
+            </div>
+            <div
+              className={activeTab === 'pitch' ? 'block' : 'hidden no-print'}
+              aria-hidden={activeTab !== 'pitch'}
+            >
               <LoanPitchTab language={language} draft={pitchDraft} />
-            )}
-            {activeTab === 'ledger' && <PhotoLedgerTab language={language} />}
+            </div>
+            <div
+              className={activeTab === 'ledger' ? 'block' : 'hidden no-print'}
+              aria-hidden={activeTab !== 'ledger'}
+            >
+              <PhotoLedgerTab language={language} />
+            </div>
           </>
         )}
       </main>
