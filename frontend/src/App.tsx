@@ -8,7 +8,13 @@ import { PhotoLedgerTab } from './components/PhotoLedgerTab';
 import { SchemesFinderTab } from './components/SchemesFinderTab';
 import { fetchHealth } from './lib/api';
 import { COPY } from './lib/i18n';
-import type { HealthResponse, Language, PitchDraftState, TabId } from './types/api';
+import type {
+  FinancialEvaluation,
+  HealthResponse,
+  Language,
+  PitchDraftState,
+  TabId,
+} from './types/api';
 
 function isUnknownPath(): boolean {
   if (typeof window === 'undefined') return false;
@@ -27,6 +33,8 @@ export function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState(false);
   const [pitchDraft, setPitchDraft] = useState<PitchDraftState | null>(null);
+  const [latestFinancials, setLatestFinancials] = useState<FinancialEvaluation | null>(null);
+  const [ledgerVersion, setLedgerVersion] = useState(0);
 
   const t = COPY[language];
 
@@ -193,25 +201,36 @@ export function App() {
                 language={language}
                 onLanguageChange={setLanguage}
                 onSendToPitch={handleSendToPitch}
+                onFinancialsUpdate={setLatestFinancials}
               />
             </div>
             <div
               className={activeTab === 'schemes' ? 'block' : 'hidden no-print'}
               aria-hidden={activeTab !== 'schemes'}
             >
-              <SchemesFinderTab language={language} />
+              <SchemesFinderTab
+                language={language}
+                financials={latestFinancials}
+              />
             </div>
             <div
               className={activeTab === 'pitch' ? 'block' : 'hidden no-print'}
               aria-hidden={activeTab !== 'pitch'}
             >
-              <LoanPitchTab language={language} draft={pitchDraft} />
+              <LoanPitchTab
+                language={language}
+                draft={pitchDraft}
+                ledgerVersion={ledgerVersion}
+              />
             </div>
             <div
               className={activeTab === 'ledger' ? 'block' : 'hidden no-print'}
               aria-hidden={activeTab !== 'ledger'}
             >
-              <PhotoLedgerTab language={language} />
+              <PhotoLedgerTab
+                language={language}
+                onLedgerChange={() => setLedgerVersion((v) => v + 1)}
+              />
             </div>
           </>
         )}

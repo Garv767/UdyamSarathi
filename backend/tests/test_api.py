@@ -319,6 +319,96 @@ def test_ledger_seed_create_edit_and_admin_reset(
     assert ok_resp.json()["summary"]["entry_count"] == 0
 
 
+def test_workspace_isolation_and_invalid_workspace_id(client: TestClient):
+    # Invalid workspace id rejected
+    bad = client.get("/api/ledger", headers={"X-Workspace-Id": "a; DROP TABLE"})
+    assert bad.status_code == 400
+
+    # Shop A creates an entry
+    r_a = client.post(
+        "/api/ledger/entries",
+        headers={"X-Workspace-Id": "SHOP-1001"},
+        json={
+            "founder_name": "Meena",
+            "language_pref": "hi",
+            "item_name": "Papad Batch A",
+            "entry_type": "sale",
+            "quantity": 10,
+            "unit_price_inr": 100,
+        },
+    )
+    assert r_a.status_code == 200
+    entry_a_id = r_a.json()["added_entry"]["id"]
+
+    # Shop B sees ZERO entries from Shop A
+    r_b = client.get("/api/ledger", headers={"X-Workspace-Id": "SHOP-2002"})
+    assert r_b.status_code == 200
+    assert r_b.json()["entries"] == []
+
+    # Shop B cannot edit or delete Shop A's entry
+    assert (
+        client.patch(
+            f"/api/ledger/{entry_a_id}",
+            headers={"X-Workspace-Id": "SHOP-2002"},
+            json={"quantity": 99},
+        ).status_code
+        == 404
+    )
+    assert (
+        client.delete(
+            f"/api/ledger/{entry_a_id}",
+            headers={"X-Workspace-Id": "SHOP-2002"},
+        ).status_code
+        == 404
+    )
+
+
+def test_voice_ledger_pitch_with_ledger_and_catalog(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("DEMO_MODE", "true")
+
+    # Offline catalog endpoint
+    cat = client.get("/api/schemes/catalog")
+    assert cat.status_code == 200
+    assert cat.json()["count"] == 6
+
+    # Voice-to-ledger parses sale + expense and masks PII
+    v_resp = client.post(
+        "/api/ledger/voice",
+        headers={"X-Workspace-Id": "MEENA-4829"},
+        json={
+            "transcript": "आज 12 ब्लाउज़ सिले ₹250 में और ₹400 का धागा खरीदा, phone 9876543210",
+            "founder_name": "Meena",
+            "language_pref": "hi",
+        },
+    )
+    assert v_resp.status_code == 200
+    v_data = v_resp.json()
+    assert v_data["pii_redacted_counts"]["phone"] == 1
+    assert len(v_data["added_entries"]) == 2
+    assert v_data["summary"]["total_sales_inr"] == 3000.0
+    assert v_data["summary"]["total_expenses_inr"] == 400.0
+    assert v_data["summary"]["net_profit_inr"] == 2600.0
+
+    # Loan Pitch includes Verified Digital Bahi-Khata Summary
+    p_resp = client.post(
+        "/api/pitch/generate",
+        json={
+            "founder_name": "Meena Devi",
+            "business_summary": "Tailoring shop",
+            "language": "hi",
+            "financials": {"total_project_cost_inr": 250000, "monthly_emi_inr": 5000},
+            "ledger_summary": v_data["summary"],
+        },
+    )
+    assert p_resp.status_code == 200
+    p_data = p_resp.json()
+    assert "Verified Digital Bahi-Khata Summary" in p_data["english_markdown"]
+    assert "3,000.00" in p_data["english_markdown"]
+    assert "बही-खाता" in p_data["regional_markdown"]
+
+
 def test_recalculate_endpoint_is_deterministic_without_llm_key(client: TestClient):
     resp = client.post(
         "/api/advisor/recalculate",

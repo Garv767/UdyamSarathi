@@ -1,0 +1,17 @@
+{
+  "name": "UdyamSarathi — Vernacular MSME Co-Founder",
+  "short_name": "UdyamSarathi",
+  "description": "Voice-first business viability checker, scheme finder, loan pitch builder, and photo/voice bahi-khata in Hindi, Tamil, and English.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#047857",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

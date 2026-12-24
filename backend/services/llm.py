@@ -596,6 +596,7 @@ def _demo_loan_pitch(
     language: str,
     financials: dict[str, Any],
     recommended_schemes: list[str],
+    ledger_summary: dict[str, Any] | None = None,
 ) -> dict[str, str]:
     schemes_text = ", ".join(recommended_schemes) if recommended_schemes else "PMMY Mudra / PMEGP"
     tpc = f"₹{financials.get('total_project_cost_inr', 0):,.2f}"
@@ -608,6 +609,37 @@ def _demo_loan_pitch(
     be = financials.get("breakeven_units_monthly", "N/A")
     surplus = f"₹{financials.get('net_monthly_surplus_after_emi_inr', 0):,.2f}"
     tier = financials.get("mudra_tier", "Mudra / PMEGP")
+
+    ledger_en = ""
+    ledger_reg = ""
+    if ledger_summary and int(ledger_summary.get("entry_count", 0)) > 0:
+        ls_sales = f"₹{float(ledger_summary.get('total_sales_inr', 0)):,.2f}"
+        ls_exp = f"₹{float(ledger_summary.get('total_expenses_inr', 0)):,.2f}"
+        ls_net = f"₹{float(ledger_summary.get('net_profit_inr', 0)):,.2f}"
+        ls_cnt = int(ledger_summary.get("entry_count", 0))
+        ledger_en = (
+            "\n## Verified Digital Bahi-Khata Summary (Live Cash-Flow Proof)\n"
+            f"- **Recorded Ledger Entries:** {ls_cnt}\n"
+            f"- **Total Verified Sales:** {ls_sales}\n"
+            f"- **Total Verified Expenses:** {ls_exp}\n"
+            f"- **Verified Net Profit:** {ls_net}\n"
+        )
+        if language == "ta":
+            ledger_reg = (
+                "\n## சரிபார்க்கப்பட்ட டிஜிட்டல் கணக்குப் புத்தகம் (நேரடி பணப்புழக்க ஆதாரம்)\n"
+                f"- **பதிவு செய்யப்பட்ட கணக்குகள்:** {ls_cnt}\n"
+                f"- **மொத்த விற்பனை:** {ls_sales}\n"
+                f"- **மொத்த செலவு:** {ls_exp}\n"
+                f"- **நிகர லாபம்:** {ls_net}\n"
+            )
+        else:
+            ledger_reg = (
+                "\n## सत्यापित डिजिटल बही-खाता सारांश (लाइव नकदी प्रवाह प्रमाण)\n"
+                f"- **दर्ज प्रविष्टियाँ:** {ls_cnt}\n"
+                f"- **कुल सत्यापित बिक्री:** {ls_sales}\n"
+                f"- **कुल सत्यापित खर्च:** {ls_exp}\n"
+                f"- **सत्यापित शुद्ध लाभ:** {ls_net}\n"
+            )
 
     english_md = (
         f"# Loan Project Summary — {founder_name}\n\n"
@@ -622,7 +654,8 @@ def _demo_loan_pitch(
         f"- **Estimated Monthly EMI (Full Sanction):** {emi} "
         f"({financials.get('annual_interest_rate_pct', 10.5)}% p.a., {financials.get('tenure_months', 60)} months)\n"
         f"- **Monthly Break-Even Volume:** {be} units\n"
-        f"- **Projected Monthly Surplus After EMI:** {surplus}\n\n"
+        f"- **Projected Monthly Surplus After EMI:** {surplus}\n"
+        f"{ledger_en}\n"
         "## Repayment & Compliance Commitment\n"
         "- Free Udyam Registration completed / in progress via `udyamregistration.gov.in`.\n"
         "- Daily digital sales and expense ledger maintained via UdyamSarathi Photo Ledger.\n"
@@ -643,6 +676,7 @@ def _demo_loan_pitch(
             f"- **மாதத் தவணை (EMI):** {emi}\n"
             f"- **மாதாந்திர பிரேக்-ஈவன் அளவு:** {be} அலகுகள்\n"
             f"- **EMI-க்குப் பிந்தைய மாத நிகர உபரி:** {surplus}\n"
+            f"{ledger_reg}"
         )
     else:
         regional_md = (
@@ -658,6 +692,7 @@ def _demo_loan_pitch(
             f"- **अनुमानित मासिक EMI (पूरी स्वीकृत राशि पर):** {emi}\n"
             f"- **ब्रेक-ईवन बिक्री मात्रा:** {be} यूनिट/माह\n"
             f"- **EMI के बाद मासिक शुद्ध बचत:** {surplus}\n"
+            f"{ledger_reg}"
         )
 
     return {
@@ -673,18 +708,30 @@ def generate_loan_pitch(
     language: str,
     financials: dict[str, Any],
     recommended_schemes: list[str],
+    ledger_summary: dict[str, Any] | None = None,
 ) -> dict[str, str]:
     """Generate a bank-ready bilingual project summary strictly using Python figures."""
     if not is_llm_configured():
         if is_demo_mode():
             return _demo_loan_pitch(
-                founder_name, business_summary, language, financials, recommended_schemes
+                founder_name,
+                business_summary,
+                language,
+                financials,
+                recommended_schemes,
+                ledger_summary=ledger_summary,
             )
         raise LLMNotConfiguredError(
             "GEMINI_API_KEY is not configured. Add it to backend/.env or set DEMO_MODE=true."
         )
 
     client = _get_client()
+    ledger_block = (
+        "\nVERIFIED_DIGITAL_BAHI_KHATA (MUST include a 'Verified Digital Bahi-Khata Summary' section echoing these EXACT totals verbatim):\n"
+        f"{json.dumps(ledger_summary, ensure_ascii=False)}\n"
+        if ledger_summary and int(ledger_summary.get("entry_count", 0)) > 0
+        else ""
+    )
     prompt = (
         "You are an Indian MSME bank loan counselor creating a crisp, bank-ready project summary "
         "suitable for submitting to a PSU bank branch manager under Mudra / PMEGP.\n"
@@ -694,12 +741,14 @@ def generate_loan_pitch(
         "STRICT RULES:\n"
         "- Echo EVERY financial number verbatim from VERIFIED_FINANCIALS. Do NOT change or round differently.\n"
         "- Clearly note that EMI is calculated on full bank sanction and PMEGP subsidy is adjusted after the 3-year lock-in period.\n"
-        "- Include sections: Business Overview, Funding Structure, Repayment Capacity, Recommended Schemes, and Compliance Readiness.\n"
-        "- Use clean Markdown headings and bullet points (no HTML).\n\n"
+        "- Include sections: Business Overview, Funding Structure, Repayment Capacity, Recommended Schemes, Compliance Readiness"
+        + (", and Verified Digital Bahi-Khata Summary.\n" if ledger_block else ".\n")
+        + "- Use clean Markdown headings and bullet points (no HTML).\n\n"
         f"Founder Name: {founder_name}\n"
         f"Business Summary: {business_summary}\n"
         f"Recommended Schemes: {json.dumps(recommended_schemes, ensure_ascii=False)}\n"
         f"VERIFIED_FINANCIALS: {json.dumps(financials, ensure_ascii=False)}"
+        f"{ledger_block}"
     )
     response = _generate_content_fast(
         client,
@@ -714,6 +763,136 @@ def generate_loan_pitch(
         "regional_markdown": parsed.regional_markdown,
         "english_markdown": parsed.english_markdown,
     }
+
+
+def _demo_parse_voice_ledger(transcript: str) -> dict[str, Any]:
+    """Deterministic fallback parser for spoken daily sales/expense entries."""
+    lower = transcript.lower()
+    amounts = [float(n.replace(",", "")) for n in re.findall(r"(?:₹|rs\.?\s*)?(\d[\d,]*(?:\.\d+)?)", lower)]
+    sale_kw = any(w in lower for w in ["sold", "sale", "earned", "बेचा", "बिक्री", "सिले", "कमाए", "விற்றேன்", "விற்பனை"])
+    expense_kw = any(w in lower for w in ["bought", "paid", "spent", "expense", "खरीदा", "खर्च", "दिया", "வாங்கினேன்", "செலவு"])
+
+    items: list[dict[str, Any]] = []
+    if sale_kw and expense_kw and len(amounts) >= 2:
+        # Handle sentences like "12 blouse @ 250 sale and 400 thread expense"
+        if len(amounts) >= 3:
+            qty, price, exp_amt = amounts[0], amounts[1], amounts[-1]
+            items.append(
+                {
+                    "item_name": "Spoken Sale Entry",
+                    "quantity": max(1.0, qty),
+                    "unit_price_inr": price,
+                    "total_inr": round(max(1.0, qty) * price, 2),
+                    "entry_type": "sale",
+                }
+            )
+            items.append(
+                {
+                    "item_name": "Spoken Expense Entry",
+                    "quantity": 1.0,
+                    "unit_price_inr": exp_amt,
+                    "total_inr": exp_amt,
+                    "entry_type": "expense",
+                }
+            )
+        else:
+            items.append(
+                {
+                    "item_name": "Spoken Sale Entry",
+                    "quantity": 1.0,
+                    "unit_price_inr": amounts[0],
+                    "total_inr": amounts[0],
+                    "entry_type": "sale",
+                }
+            )
+            items.append(
+                {
+                    "item_name": "Spoken Expense Entry",
+                    "quantity": 1.0,
+                    "unit_price_inr": amounts[1],
+                    "total_inr": amounts[1],
+                    "entry_type": "expense",
+                }
+            )
+    elif amounts:
+        entry_type = "sale" if sale_kw and not expense_kw else "expense"
+        amt = amounts[-1]
+        items.append(
+            {
+                "item_name": transcript[:60].strip() or ("Sale" if entry_type == "sale" else "Expense"),
+                "quantity": 1.0,
+                "unit_price_inr": amt,
+                "total_inr": amt,
+                "entry_type": entry_type,
+            }
+        )
+    return {"raw_text": transcript, "items": items}
+
+
+def parse_voice_ledger_entries(transcript: str, language_pref: str) -> dict[str, Any]:
+    """Extract one or more sale/expense ledger items from a spoken transcript."""
+    if not is_llm_configured():
+        if is_demo_mode():
+            return _demo_parse_voice_ledger(transcript)
+        raise LLMNotConfiguredError(
+            "GEMINI_API_KEY is not configured. Add it to backend/.env or set DEMO_MODE=true."
+        )
+
+    client = _get_client()
+    prompt = (
+        "You are an Indian micro-enterprise bookkeeper converting a spoken Hindi, Tamil, "
+        "English, or Hinglish daily cash statement into structured bahi-khata entries.\n"
+        f"Preferred item_name language: {LANGUAGE_NAMES.get(language_pref, 'English')}.\n"
+        "Extract EVERY sale and expense mentioned. For each item return:\n"
+        "- item_name (concise label)\n"
+        "- quantity (>= 0.01, default 1)\n"
+        "- unit_price_inr (>= 0)\n"
+        "- total_inr (quantity * unit_price_inr or stated total)\n"
+        "- entry_type ('sale' for income/sold/stitched for customers, 'expense' for bought/spent/paid).\n"
+        "Example: 'आज 12 ब्लाउज़ सिले ₹250 में और ₹400 का धागा खरीदा' -> "
+        "1 sale (12 x 250 = 3000) and 1 expense (1 x 400 = 400).\n"
+        f"\nSpoken transcript:\n{transcript}"
+    )
+    response = _generate_content_fast(
+        client,
+        prompt,
+        response_mime_type="application/json",
+        response_schema=LedgerOCRResult,
+        temperature=0.1,
+    )
+    parsed = _parse_structured_response(response, LedgerOCRResult)
+    return {
+        "raw_text": parsed.raw_text or transcript,
+        "items": [item.model_dump() for item in parsed.items],
+    }
+
+
+def transcribe_audio_clip(audio_bytes: bytes, mime_type: str, language_pref: str) -> str:
+    """Transcribe a short audio clip using Gemini multimodal audio (fallback for non-Chrome browsers)."""
+    if not is_llm_configured():
+        if is_demo_mode():
+            return "DEMO_MODE audio sample: 12 blouse stitched at 250 and 400 thread bought"
+        raise LLMNotConfiguredError(
+            "GEMINI_API_KEY is not configured. Add it to backend/.env or set DEMO_MODE=true."
+        )
+
+    from google.genai import types
+
+    client = _get_client()
+    prompt = (
+        f"Transcribe this short spoken audio accurately in {LANGUAGE_NAMES.get(language_pref, 'English')}. "
+        "Preserve all numbers, rupee amounts, and item names verbatim. "
+        "Return ONLY the transcript text with no extra commentary."
+    )
+    response = _generate_content_fast(
+        client,
+        [
+            types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
+            prompt,
+        ],
+        temperature=0.0,
+    )
+    return (response.text or "").strip()
 
 
 def extract_ledger_from_image(

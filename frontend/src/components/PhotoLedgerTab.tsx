@@ -6,18 +6,23 @@ import {
   Download,
   Loader2,
   Pencil,
+  Plus,
   ReceiptText,
+  Store,
   Trash2,
   TrendingDown,
   TrendingUp,
   Wallet,
   X,
 } from 'lucide-react';
+import { useSpeech } from '../hooks/useSpeech';
 import {
+  createLedgerEntry,
   deleteLedgerEntry,
   fetchLedger,
   formatINR,
   seedLedgerDemo,
+  submitVoiceLedger,
   updateLedgerEntry,
   uploadReceiptOCR,
 } from '../lib/api';
@@ -27,10 +32,13 @@ import {
   MAX_IMAGE_UPLOAD_BYTES,
   prepareReceiptImage,
 } from '../lib/image';
+import { getOrCreateWorkspaceId, setWorkspaceId } from '../lib/workspace';
 import type { Language, LedgerEntry, LedgerSummary } from '../types/api';
+import { MicButton } from './MicButton';
 
 interface PhotoLedgerTabProps {
   language: Language;
+  onLedgerChange?: () => void;
 }
 
 const EMPTY_SUMMARY: LedgerSummary = {
@@ -47,11 +55,14 @@ interface EditDraft {
   unit_price_inr: string;
 }
 
-export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
+export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps) {
   const t = COPY[language];
+  const { speechSupported, isListening, startListening } = useSpeech(language);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pickSeqRef = useRef(0);
 
+  const [workspaceCode, setWorkspaceCode] = useState<string>(() => getOrCreateWorkspaceId());
+  const [workspaceInput, setWorkspaceInput] = useState<string>(() => getOrCreateWorkspaceId());
   const [founderName, setFounderName] = useState('Meena Devi');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -67,9 +78,24 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  // Voice-to-Ledger + Manual Add state
+  const [voiceNote, setVoiceNote] = useState('');
+  const [parsingVoice, setParsingVoice] = useState(false);
+  const [manualItem, setManualItem] = useState('');
+  const [manualType, setManualType] = useState<'sale' | 'expense'>('sale');
+  const [manualQty, setManualQty] = useState('1');
+  const [manualPrice, setManualPrice] = useState('');
+  const [addingManual, setAddingManual] = useState(false);
+
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+
+  const applyLedgerState = (nextEntries: LedgerEntry[], nextSummary: LedgerSummary) => {
+    setEntries(nextEntries);
+    setSummary(nextSummary);
+    onLedgerChange?.();
+  };
 
   useEffect(() => {
     let active = true;
@@ -78,19 +104,17 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
       .then(async (res) => {
         if (!active) return;
         if (res.entries.length === 0) {
-          // Pre-seed 2 realistic entries so the dashboard looks alive immediately
+          // Pre-seed 2 realistic entries once per workspace so the dashboard looks alive immediately
           try {
             const seeded = await seedLedgerDemo();
             if (!active) return;
-            setEntries(seeded.entries);
-            setSummary(seeded.summary);
+            applyLedgerState(seeded.entries, seeded.summary);
             return;
           } catch {
             // Fall through to empty list if seed fails
           }
         }
-        setEntries(res.entries);
-        setSummary(res.summary);
+        applyLedgerState(res.entries, res.summary);
       })
       .catch((err) => {
         if (!active) return;
@@ -102,7 +126,7 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [workspaceCode]);
 
   useEffect(() => {
     if (!scanning) {
@@ -164,8 +188,7 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
     setSuccessMsg(null);
     try {
       const res = await uploadReceiptOCR(selectedFile, founderName, language);
-      setEntries(res.entries);
-      setSummary(res.summary);
+      applyLedgerState(res.entries, res.summary);
       setLastRawText(res.raw_text);
       setSelectedFile(null);
       if (previewUrl) {
@@ -217,8 +240,7 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
         quantity: qty,
         unit_price_inr: price,
       });
-      setEntries(res.entries);
-      setSummary(res.summary);
+      applyLedgerState(res.entries, res.summary);
       setEditingId(null);
       setEditDraft(null);
       setSuccessMsg('Entry updated and daily profit total recalculated.');
@@ -229,13 +251,79 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
     }
   };
 
+  const handleSwitchWorkspace = () => {
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const saved = setWorkspaceId(workspaceInput);
+      setWorkspaceCode(saved);
+      setWorkspaceInput(saved);
+      setSuccessMsg(`Switched to isolated shop ledger: ${saved}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid shop code');
+    }
+  };
+
+  const handleVoiceLedgerSubmit = async (spokenText?: string) => {
+    const text = (spokenText ?? voiceNote).trim();
+    if (!text) return;
+    setParsingVoice(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await submitVoiceLedger({
+        transcript: text,
+        founder_name: founderName,
+        language_pref: language,
+      });
+      applyLedgerState(res.entries, res.summary);
+      setLastRawText(res.raw_text);
+      setVoiceNote('');
+      setSuccessMsg(`Added ${res.added_entries.length} entry(ies) from your voice note!`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not parse voice note');
+    } finally {
+      setParsingVoice(false);
+    }
+  };
+
+  const handleManualAdd = async () => {
+    const qty = Number(manualQty);
+    const price = Number(manualPrice);
+    if (!manualItem.trim() || !Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price < 0) {
+      setError('Enter an item name, positive quantity, and valid unit price.');
+      return;
+    }
+    setAddingManual(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await createLedgerEntry({
+        founder_name: founderName,
+        language_pref: language,
+        item_name: manualItem.trim(),
+        entry_type: manualType,
+        quantity: qty,
+        unit_price_inr: price,
+      });
+      applyLedgerState(res.entries, res.summary);
+      setManualItem('');
+      setManualQty('1');
+      setManualPrice('');
+      setSuccessMsg('Manual entry saved and daily profit updated.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add entry');
+    } finally {
+      setAddingManual(false);
+    }
+  };
+
   const handleDelete = async (id: number) => {
     setError(null);
     setSuccessMsg(null);
     try {
       const res = await deleteLedgerEntry(id);
-      setEntries(res.entries);
-      setSummary(res.summary);
+      applyLedgerState(res.entries, res.summary);
       setSuccessMsg('Entry removed and totals updated.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Delete failed');
@@ -268,6 +356,36 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
 
   return (
     <div className="space-y-6">
+      {/* Isolated Shop Code Bar */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+        <div className="flex items-center gap-2 text-xs sm:text-sm">
+          <Store className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+          <span className="font-semibold text-slate-700 dark:text-slate-300">
+            Shop Code:
+          </span>
+          <code className="font-mono font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded">
+            {workspaceCode}
+          </code>
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={workspaceInput}
+            onChange={(e) => setWorkspaceInput(e.target.value)}
+            aria-label="Shop workspace code"
+            placeholder="e.g. MEENA-4829"
+            className="w-36 sm:w-44 min-h-[38px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 text-xs font-mono uppercase text-slate-900 dark:text-slate-100"
+          />
+          <button
+            type="button"
+            onClick={handleSwitchWorkspace}
+            className="min-h-[38px] px-3 rounded-lg bg-slate-900 dark:bg-emerald-700 hover:bg-slate-800 dark:hover:bg-emerald-600 text-white text-xs font-semibold transition-colors"
+          >
+            Switch
+          </button>
+        </div>
+      </div>
+
       {/* Daily Summary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 p-4 shadow-sm">
@@ -473,6 +591,104 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
             <span>{successMsg}</span>
           </div>
         )}
+      </section>
+
+      {/* Voice-to-Ledger & Manual Entry Card */}
+      <section className="rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+              Voice-to-Ledger &amp; Add Manual Entry
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              No printed bill? Speak sales &amp; expenses (e.g., &ldquo;आज 12 ब्लाउज़ सिले ₹250 में और ₹400 का धागा खरीदा&rdquo;) or add directly.
+            </p>
+          </div>
+          <MicButton
+            language={language}
+            isListening={isListening}
+            supported={speechSupported}
+            compact
+            onClick={() =>
+              startListening((transcript) => {
+                setVoiceNote(transcript);
+                void handleVoiceLedgerSubmit(transcript);
+              })
+            }
+          />
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            type="text"
+            value={voiceNote}
+            onChange={(e) => setVoiceNote(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void handleVoiceLedgerSubmit();
+            }}
+            placeholder="Speak or type daily sales & expenses..."
+            aria-label="Voice ledger note"
+            className="flex-1 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 text-sm text-slate-900 dark:text-slate-100"
+          />
+          <button
+            type="button"
+            disabled={!voiceNote.trim() || parsingVoice}
+            onClick={() => void handleVoiceLedgerSubmit()}
+            className="min-h-[44px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+          >
+            {parsingVoice ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+            <span>Parse &amp; Save</span>
+          </button>
+        </div>
+
+        <div className="border-t border-slate-100 dark:border-slate-800 pt-3 grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <input
+            type="text"
+            value={manualItem}
+            onChange={(e) => setManualItem(e.target.value)}
+            placeholder="Item name"
+            aria-label="Manual item name"
+            className="sm:col-span-4 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-sm"
+          />
+          <select
+            value={manualType}
+            onChange={(e) => setManualType(e.target.value as 'sale' | 'expense')}
+            aria-label="Manual entry type"
+            className="sm:col-span-2 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 text-sm font-semibold"
+          >
+            <option value="sale">{t.ledger.table.sale}</option>
+            <option value="expense">{t.ledger.table.expense}</option>
+          </select>
+          <input
+            type="number"
+            min="0.01"
+            step="any"
+            value={manualQty}
+            onChange={(e) => setManualQty(e.target.value)}
+            placeholder="Qty"
+            aria-label="Manual quantity"
+            className="sm:col-span-2 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-sm"
+          />
+          <input
+            type="number"
+            min="0"
+            step="any"
+            value={manualPrice}
+            onChange={(e) => setManualPrice(e.target.value)}
+            placeholder="₹ Unit Price"
+            aria-label="Manual unit price"
+            className="sm:col-span-2 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 text-sm"
+          />
+          <button
+            type="button"
+            disabled={addingManual || !manualItem.trim() || !manualPrice}
+            onClick={() => void handleManualAdd()}
+            className="sm:col-span-2 min-h-[44px] rounded-xl bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-1"
+          >
+            {addingManual ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            <span>Add</span>
+          </button>
+        </div>
       </section>
 
       {/* Entries Section: Mobile Cards + Desktop Table */}

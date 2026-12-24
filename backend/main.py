@@ -36,14 +36,17 @@ from services.db import (
     get_scheme_count,
     insert_ledger_entries,
     list_ledger_entries,
+    load_seed_schemes,
     seed_demo_ledger_if_empty,
     update_ledger_entry,
+    validate_workspace_id,
 )
 from services.llm import (
     LLMNotConfiguredError,
     _demo_advisor_explanation,
     _demo_extract_unit_economics,
     _demo_loan_pitch,
+    _demo_parse_voice_ledger,
     classify_llm_error,
     extract_ledger_from_image,
     extract_unit_economics,
@@ -52,6 +55,8 @@ from services.llm import (
     generate_loan_pitch,
     is_demo_mode,
     is_llm_configured,
+    parse_voice_ledger_entries,
+    transcribe_audio_clip,
 )
 from services.rag import retrieve_schemes
 
@@ -59,7 +64,16 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+ALLOWED_AUDIO_TYPES = {
+    "audio/webm",
+    "audio/mp4",
+    "audio/ogg",
+    "audio/wav",
+    "audio/mpeg",
+    "audio/x-m4a",
+}
 MAX_IMAGE_BYTES = 4 * 1024 * 1024  # < 4 MB (keeps multipart payload under Vercel's 4.5 MB cap)
+MAX_AUDIO_BYTES = 4 * 1024 * 1024  # < 4 MB
 
 IS_PROD = (
     os.getenv("ENV", "").strip().lower() == "production"
@@ -89,7 +103,7 @@ app.add_middleware(
     allow_origins=allowed_origins,
     allow_credentials=not allow_wildcard,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-Admin-Key"],
+    allow_headers=["Content-Type", "Authorization", "X-Admin-Key", "X-Workspace-Id"],
 )
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RateLimitMiddleware)
@@ -127,6 +141,13 @@ class LoanPitchRequest(BaseModel):
     language: Literal["hi", "ta"] = "hi"
     financials: dict[str, Any]
     recommended_schemes: list[str] = Field(default_factory=list)
+    ledger_summary: dict[str, Any] | None = None
+
+
+class LedgerVoiceRequest(BaseModel):
+    transcript: str = Field(min_length=1, max_length=2000)
+    founder_name: str = Field(default="Founder", min_length=1, max_length=120)
+    language_pref: Literal["hi", "ta", "en"] = "hi"
 
 
 class LedgerEntryCreate(BaseModel):
@@ -326,6 +347,56 @@ def _build_catalog_summary(schemes: list[dict[str, Any]], language: str) -> str:
     return "\n\n".join(lines)
 
 
+def _resolve_workspace(x_workspace_id: str | None) -> str:
+    try:
+        return validate_workspace_id(x_workspace_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/schemes/catalog")
+def get_schemes_catalog() -> dict[str, Any]:
+    """Return full verified scheme catalog (cacheable by PWA service worker)."""
+    schemes = load_seed_schemes()
+    return {"schemes": schemes, "count": len(schemes)}
+
+
+@app.post("/api/voice/transcribe")
+async def voice_transcribe(
+    file: UploadFile = File(...),
+    language_pref: Literal["hi", "ta", "en"] = Form("hi"),
+) -> dict[str, Any]:
+    """Transcribe a short audio clip via Gemini (fallback when SpeechRecognition is missing)."""
+    content_type = (file.content_type or "").split(";")[0].strip().lower()
+    if content_type not in ALLOWED_AUDIO_TYPES:
+        raise HTTPException(
+            status_code=415,
+            detail=(
+                f"Unsupported audio type '{file.content_type}'. "
+                "Please upload WebM, MP4, OGG, WAV, or MP3 audio."
+            ),
+        )
+    audio_bytes = await file.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded audio clip is empty.")
+    if len(audio_bytes) >= MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Audio clip must be smaller than 4 MB.")
+
+    try:
+        raw_transcript = transcribe_audio_clip(audio_bytes, content_type, language_pref)
+    except LLMNotConfiguredError as exc:
+        raise _handle_llm_error(exc) from exc
+    except Exception as exc:
+        logger.warning("Audio transcription failed: %s", classify_llm_error(exc))
+        raise HTTPException(
+            status_code=502,
+            detail=f"Audio transcription unavailable ({classify_llm_error(exc)}).",
+        ) from exc
+
+    clean_transcript, pii_counts = redact_pii(sanitize_text(raw_transcript, 2000))
+    return {"transcript": clean_transcript, "pii_redacted_counts": pii_counts}
+
+
 @app.post("/api/pitch/generate")
 def pitch_generate(payload: LoanPitchRequest) -> dict[str, Any]:
     """Generate a bilingual, bank-ready loan pitch echoing deterministic numbers."""
@@ -334,7 +405,12 @@ def pitch_generate(payload: LoanPitchRequest) -> dict[str, Any]:
     if not clean_name or not clean_summary:
         raise HTTPException(status_code=422, detail="Founder name and business summary are required.")
     clean_financials, fin_pii = redact_nested(payload.financials)
-    total_pii = merge_counts(name_pii, summary_pii, fin_pii)
+    clean_ledger, ledger_pii = (
+        redact_nested(payload.ledger_summary)
+        if payload.ledger_summary
+        else (None, {"aadhaar": 0, "pan": 0, "phone": 0})
+    )
+    total_pii = merge_counts(name_pii, summary_pii, fin_pii, ledger_pii)
 
     try:
         result = generate_loan_pitch(
@@ -343,6 +419,7 @@ def pitch_generate(payload: LoanPitchRequest) -> dict[str, Any]:
             language=payload.language,
             financials=clean_financials,
             recommended_schemes=payload.recommended_schemes,
+            ledger_summary=clean_ledger,
         )
     except LLMNotConfiguredError as exc:
         raise _handle_llm_error(exc) from exc
@@ -354,6 +431,7 @@ def pitch_generate(payload: LoanPitchRequest) -> dict[str, Any]:
             language=payload.language,
             financials=clean_financials,
             recommended_schemes=payload.recommended_schemes,
+            ledger_summary=clean_ledger,
         )
 
     return {
@@ -370,8 +448,10 @@ async def ledger_ocr(
     file: UploadFile = File(...),
     founder_name: str = Form("Founder"),
     language_pref: Literal["hi", "ta", "en"] = Form("hi"),
+    x_workspace_id: str | None = Header(default=None),
 ) -> dict[str, Any]:
     """Extract receipt/ledger entries via Gemini Vision, redact PII, and persist."""
+    ws_id = _resolve_workspace(x_workspace_id)
     if file.content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(
             status_code=415,
@@ -439,11 +519,12 @@ async def ledger_ocr(
             }
         )
 
-    saved_entries = insert_ledger_entries(to_insert)
-    all_entries = list_ledger_entries()
+    saved_entries = insert_ledger_entries(to_insert, workspace_id=ws_id)
+    all_entries = list_ledger_entries(workspace_id=ws_id)
     summary = compute_ledger_summary(all_entries)
 
     return {
+        "workspace_id": ws_id,
         "raw_text": clean_raw_text,
         "added_entries": saved_entries,
         "entries": all_entries,
@@ -453,11 +534,72 @@ async def ledger_ocr(
     }
 
 
-@app.get("/api/ledger")
-def get_ledger() -> dict[str, Any]:
-    """List saved ledger entries along with deterministic totals."""
-    entries = list_ledger_entries()
+@app.post("/api/ledger/voice")
+def ledger_voice(
+    payload: LedgerVoiceRequest,
+    x_workspace_id: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Convert a spoken daily bahi-khata note into sanitized sale/expense ledger entries."""
+    ws_id = _resolve_workspace(x_workspace_id)
+    clean_founder, founder_pii = redact_pii(sanitize_text(payload.founder_name, 120) or "Founder")
+    clean_transcript, tr_pii = redact_pii(sanitize_text(payload.transcript, 2000))
+    if not clean_transcript:
+        raise HTTPException(status_code=422, detail="Please speak or type a ledger entry.")
+
+    try:
+        parsed = parse_voice_ledger_entries(clean_transcript, payload.language_pref)
+    except LLMNotConfiguredError as exc:
+        raise _handle_llm_error(exc) from exc
+    except Exception as exc:
+        logger.warning("Voice ledger LLM failed (%s); using deterministic fallback.", classify_llm_error(exc))
+        parsed = _demo_parse_voice_ledger(clean_transcript)
+
+    total_pii = merge_counts(founder_pii, tr_pii)
+    to_insert: list[dict[str, Any]] = []
+    for item in parsed.get("items", []):
+        clean_item_name, item_pii = redact_pii(
+            sanitize_text(str(item.get("item_name", "Item")), 200) or "Item"
+        )
+        total_pii = merge_counts(total_pii, item_pii)
+        qty = max(0.01, float(item.get("quantity", 1.0) or 1.0))
+        unit_price = max(0.0, float(item.get("unit_price_inr", 0.0) or 0.0))
+        total_inr = float(item.get("total_inr", 0.0) or round(qty * unit_price, 2))
+        entry_type = item.get("entry_type", "expense")
+        if entry_type not in {"sale", "expense"}:
+            entry_type = "expense"
+        to_insert.append(
+            {
+                "founder_name": clean_founder,
+                "language_pref": payload.language_pref,
+                "item_name": clean_item_name,
+                "entry_type": entry_type,
+                "quantity": qty,
+                "unit_price_inr": unit_price,
+                "total_inr": total_inr,
+                "raw_ocr_text": clean_transcript,
+            }
+        )
+
+    saved_entries = insert_ledger_entries(to_insert, workspace_id=ws_id)
+    all_entries = list_ledger_entries(workspace_id=ws_id)
     return {
+        "workspace_id": ws_id,
+        "raw_text": clean_transcript,
+        "added_entries": saved_entries,
+        "entries": all_entries,
+        "summary": compute_ledger_summary(all_entries),
+        "pii_redacted_counts": total_pii,
+        "db_mode": get_db_mode(),
+    }
+
+
+@app.get("/api/ledger")
+def get_ledger(x_workspace_id: str | None = Header(default=None)) -> dict[str, Any]:
+    """List saved ledger entries for ``workspace_id`` along with deterministic totals."""
+    ws_id = _resolve_workspace(x_workspace_id)
+    entries = list_ledger_entries(workspace_id=ws_id)
+    return {
+        "workspace_id": ws_id,
         "entries": entries,
         "summary": compute_ledger_summary(entries),
         "db_mode": get_db_mode(),
@@ -465,8 +607,12 @@ def get_ledger() -> dict[str, Any]:
 
 
 @app.post("/api/ledger/entries")
-def create_ledger_entry(payload: LedgerEntryCreate) -> dict[str, Any]:
+def create_ledger_entry(
+    payload: LedgerEntryCreate,
+    x_workspace_id: str | None = Header(default=None),
+) -> dict[str, Any]:
     """Create a manual ledger entry with PII masking and input sanitization."""
+    ws_id = _resolve_workspace(x_workspace_id)
     clean_founder, founder_pii = redact_pii(sanitize_text(payload.founder_name, 120) or "Founder")
     clean_item, item_pii = redact_pii(sanitize_text(payload.item_name, 200))
     if not clean_item:
@@ -484,10 +630,12 @@ def create_ledger_entry(payload: LedgerEntryCreate) -> dict[str, Any]:
                 "total_inr": total_inr,
                 "raw_ocr_text": "Manual entry",
             }
-        ]
+        ],
+        workspace_id=ws_id,
     )
-    entries = list_ledger_entries()
+    entries = list_ledger_entries(workspace_id=ws_id)
     return {
+        "workspace_id": ws_id,
         "added_entry": saved[0] if saved else None,
         "entries": entries,
         "summary": compute_ledger_summary(entries),
@@ -497,10 +645,12 @@ def create_ledger_entry(payload: LedgerEntryCreate) -> dict[str, Any]:
 
 
 @app.post("/api/ledger/seed")
-def seed_ledger_demo() -> dict[str, Any]:
-    """Idempotently seed 2 realistic starter entries when the ledger is empty."""
-    entries = seed_demo_ledger_if_empty()
+def seed_ledger_demo(x_workspace_id: str | None = Header(default=None)) -> dict[str, Any]:
+    """Idempotently seed 2 realistic starter entries when ``workspace_id`` is empty."""
+    ws_id = _resolve_workspace(x_workspace_id)
+    entries = seed_demo_ledger_if_empty(workspace_id=ws_id)
     return {
+        "workspace_id": ws_id,
         "entries": entries,
         "summary": compute_ledger_summary(entries),
         "db_mode": get_db_mode(),
@@ -508,8 +658,13 @@ def seed_ledger_demo() -> dict[str, Any]:
 
 
 @app.patch("/api/ledger/{entry_id}")
-def edit_ledger_entry(entry_id: int, payload: LedgerEntryUpdate) -> dict[str, Any]:
-    """Inline-edit a ledger entry (e.g., fix a misread OCR line item) and recompute totals."""
+def edit_ledger_entry(
+    entry_id: int,
+    payload: LedgerEntryUpdate,
+    x_workspace_id: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Inline-edit a ledger entry within ``workspace_id`` and recompute totals."""
+    ws_id = _resolve_workspace(x_workspace_id)
     updates: dict[str, Any] = {}
     pii_total = {"aadhaar": 0, "pan": 0, "phone": 0}
     if payload.item_name is not None:
@@ -525,11 +680,12 @@ def edit_ledger_entry(entry_id: int, payload: LedgerEntryUpdate) -> dict[str, An
     if payload.unit_price_inr is not None:
         updates["unit_price_inr"] = payload.unit_price_inr
 
-    updated = update_ledger_entry(entry_id, updates)
+    updated = update_ledger_entry(entry_id, updates, workspace_id=ws_id)
     if updated is None:
         raise HTTPException(status_code=404, detail=f"Ledger entry {entry_id} not found.")
-    entries = list_ledger_entries()
+    entries = list_ledger_entries(workspace_id=ws_id)
     return {
+        "workspace_id": ws_id,
         "updated_entry": updated,
         "entries": entries,
         "summary": compute_ledger_summary(entries),
@@ -539,13 +695,18 @@ def edit_ledger_entry(entry_id: int, payload: LedgerEntryUpdate) -> dict[str, An
 
 
 @app.delete("/api/ledger/{entry_id}")
-def remove_ledger_entry(entry_id: int) -> dict[str, Any]:
-    """Delete a single ledger entry and return updated summary totals."""
-    deleted = delete_ledger_entry(entry_id)
+def remove_ledger_entry(
+    entry_id: int,
+    x_workspace_id: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Delete a single ledger entry within ``workspace_id`` and return updated totals."""
+    ws_id = _resolve_workspace(x_workspace_id)
+    deleted = delete_ledger_entry(entry_id, workspace_id=ws_id)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Ledger entry {entry_id} not found.")
-    entries = list_ledger_entries()
+    entries = list_ledger_entries(workspace_id=ws_id)
     return {
+        "workspace_id": ws_id,
         "deleted_id": entry_id,
         "entries": entries,
         "summary": compute_ledger_summary(entries),

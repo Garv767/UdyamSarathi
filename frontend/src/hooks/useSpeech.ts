@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { transcribeAudio } from '../lib/api';
 import type { Language } from '../types/api';
 
 const LOCALE_MAP: Record<Language, string> = {
@@ -42,6 +43,14 @@ function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+function hasMediaRecorderSupport(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof MediaRecorder !== 'undefined' &&
+    Boolean(navigator.mediaDevices?.getUserMedia)
+  );
+}
+
 function findBestVoice(voices: SpeechSynthesisVoice[], locale: string): SpeechSynthesisVoice | null {
   const exact = voices.find((v) => v.lang.toLowerCase() === locale.toLowerCase());
   if (exact) return exact;
@@ -55,8 +64,12 @@ export function useSpeech(language: Language) {
   const [speechError, setSpeechError] = useState<string | null>(null);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const recognitionRef = useRef<SpeechRecognitionInstanceLike | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
 
-  const speechSupported = Boolean(getSpeechRecognitionCtor());
+  const webSpeechSupported = Boolean(getSpeechRecognitionCtor());
+  const audioFallbackSupported = hasMediaRecorderSupport();
+  const speechSupported = webSpeechSupported || audioFallbackSupported;
   const ttsSupported =
     typeof window !== 'undefined' && 'speechSynthesis' in window;
 
@@ -72,7 +85,6 @@ export function useSpeech(language: Language) {
     };
   }, [ttsSupported]);
 
-  // Update active recognition lang & stop playback cleanly when language switches
   useEffect(() => {
     if (recognitionRef.current) {
       recognitionRef.current.lang = LOCALE_MAP[language];
@@ -86,6 +98,10 @@ export function useSpeech(language: Language) {
   useEffect(() => {
     return () => {
       recognitionRef.current?.abort();
+      if (mediaRecorderRef.current?.state === 'recording') {
+        mediaRecorderRef.current.stop();
+      }
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
@@ -97,20 +113,76 @@ export function useSpeech(language: Language) {
 
   const stopListening = useCallback(() => {
     recognitionRef.current?.stop();
+    if (mediaRecorderRef.current?.state === 'recording') {
+      mediaRecorderRef.current.stop();
+    }
     setIsListening(false);
   }, []);
+
+  const startMediaRecorderFallback = useCallback(
+    async (onTranscript: (text: string) => void) => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaStreamRef.current = stream;
+        const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : MediaRecorder.isTypeSupported('audio/mp4')
+            ? 'audio/mp4'
+            : '';
+        const recorder = mime
+          ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32000 })
+          : new MediaRecorder(stream);
+        const chunks: BlobPart[] = [];
+
+        recorder.ondataavailable = (ev) => {
+          if (ev.data.size > 0) chunks.push(ev.data);
+        };
+        recorder.onstop = async () => {
+          setIsListening(false);
+          stream.getTracks().forEach((track) => track.stop());
+          mediaStreamRef.current = null;
+          const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+          if (blob.size === 0) return;
+          try {
+            const res = await transcribeAudio(blob, language);
+            if (res.transcript.trim()) {
+              onTranscript(res.transcript.trim());
+            }
+          } catch (err) {
+            setSpeechError(err instanceof Error ? err.message : 'audio_failed');
+          }
+        };
+
+        mediaRecorderRef.current = recorder;
+        setIsListening(true);
+        recorder.start();
+        // Auto-stop after 12s to keep clip tiny & fast for Gemini Flash
+        window.setTimeout(() => {
+          if (recorder.state === 'recording') recorder.stop();
+        }, 12000);
+      } catch {
+        setIsListening(false);
+        setSpeechError('unsupported');
+      }
+    },
+    [language]
+  );
 
   const startListening = useCallback(
     (onTranscript: (text: string) => void) => {
       setSpeechError(null);
-      const Ctor = getSpeechRecognitionCtor();
-      if (!Ctor) {
-        setSpeechError('unsupported');
+      if (isListening) {
+        stopListening();
         return;
       }
 
-      if (isListening) {
-        stopListening();
+      const Ctor = getSpeechRecognitionCtor();
+      if (!Ctor) {
+        if (hasMediaRecorderSupport()) {
+          void startMediaRecorderFallback(onTranscript);
+          return;
+        }
+        setSpeechError('unsupported');
         return;
       }
 
@@ -150,7 +222,7 @@ export function useSpeech(language: Language) {
         setSpeechError('start_failed');
       }
     },
-    [language, isListening, stopListening]
+    [language, isListening, stopListening, startMediaRecorderFallback]
   );
 
   const stopSpeaking = useCallback(() => {
@@ -195,6 +267,7 @@ export function useSpeech(language: Language) {
   return {
     speechSupported,
     ttsSupported,
+    usingAudioFallback: !webSpeechSupported && audioFallbackSupported,
     hasMatchingVoice,
     isListening,
     isSpeaking,

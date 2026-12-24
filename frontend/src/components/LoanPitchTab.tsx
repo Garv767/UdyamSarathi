@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react';
-import { FileText, Loader2, Printer, Sparkles } from 'lucide-react';
-import { formatINR, generateLoanPitch } from '../lib/api';
+import { FileText, Loader2, Printer, ReceiptText, Sparkles } from 'lucide-react';
+import { fetchLedger, formatINR, generateLoanPitch } from '../lib/api';
 import { COPY } from '../lib/i18n';
-import type { Language, LoanPitchResponse, PitchDraftState } from '../types/api';
+import type {
+  Language,
+  LedgerSummary,
+  LoanPitchResponse,
+  PitchDraftState,
+} from '../types/api';
 import { ListenButton } from './ListenButton';
 
 interface LoanPitchTabProps {
   language: Language;
   draft: PitchDraftState | null;
+  ledgerVersion?: number;
 }
 
 const DEFAULT_SAMPLE_FINANCIALS = {
@@ -103,7 +109,7 @@ function SimpleMarkdown({ content }: { content: string }) {
   );
 }
 
-export function LoanPitchTab({ language, draft }: LoanPitchTabProps) {
+export function LoanPitchTab({ language, draft, ledgerVersion = 0 }: LoanPitchTabProps) {
   const t = COPY[language];
 
   const [founderName, setFounderName] = useState(draft?.founderName || '');
@@ -111,9 +117,25 @@ export function LoanPitchTab({ language, draft }: LoanPitchTabProps) {
   const [regionalLang, setRegionalLang] = useState<'hi' | 'ta'>(
     language === 'ta' ? 'ta' : 'hi'
   );
+  const [ledgerSummary, setLedgerSummary] = useState<LedgerSummary | null>(null);
+  const [attachLedger, setAttachLedger] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<LoanPitchResponse | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchLedger()
+      .then((res) => {
+        if (active) setLedgerSummary(res.summary);
+      })
+      .catch(() => {
+        // Ignore offline/unavailable ledger preview
+      });
+    return () => {
+      active = false;
+    };
+  }, [ledgerVersion]);
 
   useEffect(() => {
     if (draft?.businessSummary) {
@@ -147,6 +169,10 @@ export function LoanPitchTab({ language, draft }: LoanPitchTabProps) {
           'PMEGP New Unit Subsidy',
           'Udyam MSME Registration',
         ],
+        ledger_summary:
+          attachLedger && ledgerSummary && ledgerSummary.entry_count > 0
+            ? ledgerSummary
+            : undefined,
       });
       setResult(res);
     } catch (err) {
@@ -219,6 +245,29 @@ export function LoanPitchTab({ language, draft }: LoanPitchTabProps) {
             className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-3 font-normal text-slate-900 dark:text-slate-100"
           />
         </label>
+
+        {/* Live Photo Ledger Cash-Flow Proof Toggle */}
+        {ledgerSummary && ledgerSummary.entry_count > 0 && (
+          <label className="flex items-start gap-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 p-3.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={attachLedger}
+              onChange={(e) => setAttachLedger(e.target.checked)}
+              className="mt-1 h-4 w-4 accent-emerald-700 rounded"
+            />
+            <div className="text-xs sm:text-sm space-y-0.5">
+              <p className="font-semibold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
+                <ReceiptText className="h-4 w-4 shrink-0" />
+                <span>Attach verified Photo Ledger traction (Live Cash-Flow Proof)</span>
+              </p>
+              <p className="text-emerald-800 dark:text-emerald-300">
+                Sales: <strong>{formatINR(ledgerSummary.total_sales_inr)}</strong> · Expenses:{' '}
+                <strong>{formatINR(ledgerSummary.total_expenses_inr)}</strong> · Net Profit:{' '}
+                <strong>{formatINR(ledgerSummary.net_profit_inr)}</strong> ({ledgerSummary.entry_count} entries)
+              </p>
+            </div>
+          </label>
+        )}
 
         <div className="flex flex-wrap gap-3">
           <button

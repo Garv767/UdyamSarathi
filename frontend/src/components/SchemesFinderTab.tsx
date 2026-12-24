@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
+  CheckCircle2,
   CheckSquare,
   ExternalLink,
   Landmark,
   Loader2,
+  MessageCircle,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -12,12 +15,123 @@ import {
 import { useSpeech } from '../hooks/useSpeech';
 import { formatINR, isSafeHttpsUrl, matchSchemes } from '../lib/api';
 import { COPY } from '../lib/i18n';
-import type { Language, SchemeMatchResponse, SchemeRecord } from '../types/api';
+import { buildSchemesChecklistWhatsAppUrl } from '../lib/share';
+import type {
+  FinancialEvaluation,
+  Language,
+  SchemeMatchResponse,
+  SchemeRecord,
+} from '../types/api';
 import { ListenButton } from './ListenButton';
 import { MicButton } from './MicButton';
 
 interface SchemesFinderTabProps {
   language: Language;
+  financials?: FinancialEvaluation | null;
+}
+
+interface EligibilityPreCheck {
+  badge: string;
+  tone: 'match' | 'warn' | 'blocker';
+  note: string;
+}
+
+function evaluateSchemeEligibility(
+  scheme: SchemeRecord,
+  financials: FinancialEvaluation | null | undefined
+): EligibilityPreCheck | null {
+  if (!financials) return null;
+  const loan = financials.bank_loan_sanction_inr;
+  const cost = financials.total_project_cost_inr;
+  const annualRevenue = financials.monthly_revenue_inr * 12;
+
+  switch (scheme.scheme_code) {
+    case 'PMMY_SHISHU':
+      if (loan <= 50000) {
+        return {
+          badge: 'Eligible Match',
+          tone: 'match',
+          note: `Sanction ${formatINR(loan)} fits within the ₹50,000 collateral-free Shishu cap (0% fee).`,
+        };
+      }
+      return {
+        badge: 'Above Shishu Cap',
+        tone: 'blocker',
+        note: `Your sanction (${formatINR(loan)}) exceeds ₹50,000 — check Mudra Kishor or Tarun.`,
+      };
+    case 'PMMY_KISHOR':
+      if (loan > 50000 && loan <= 500000) {
+        return {
+          badge: 'Eligible Match',
+          tone: 'match',
+          note: `Sanction ${formatINR(loan)} fits Kishor (₹50K–₹5L).`,
+        };
+      }
+      return {
+        badge: loan <= 50000 ? 'Use Shishu (0% Fee)' : 'Exceeds ₹5L Cap',
+        tone: 'warn',
+        note: `Current sanction: ${formatINR(loan)}.`,
+      };
+    case 'PMMY_TARUN_PLUS':
+      if (loan > 1000000 && loan <= 2000000) {
+        return {
+          badge: 'Blocker Check Required',
+          tone: 'warn',
+          note: `Tarun Plus (${formatINR(loan)}) strictly requires a prior repaid Tarun loan closure certificate.`,
+        };
+      }
+      if (loan > 500000 && loan <= 1000000) {
+        return {
+          badge: 'Eligible Match (Tarun)',
+          tone: 'match',
+          note: `Sanction ${formatINR(loan)} fits standard Tarun (₹5L–₹10L).`,
+        };
+      }
+      return {
+        badge: loan > 2000000 ? 'Above ₹20L Mudra Cap' : 'Lower Tier Available',
+        tone: loan > 2000000 ? 'blocker' : 'warn',
+        note:
+          loan > 2000000
+            ? `Sanction ${formatINR(loan)} exceeds ₹20L — route via PMEGP + CGTMSE.`
+            : `Sanction ${formatINR(loan)} qualifies for a smaller Mudra tier.`,
+      };
+    case 'PMEGP_NEW_UNIT': {
+      const cap = financials.sector === 'service' ? 2000000 : 5000000;
+      if (cost > cap) {
+        return {
+          badge: 'Cap Exceeded Warning',
+          tone: 'blocker',
+          note: `Project cost ${formatINR(cost)} exceeds PMEGP ${financials.sector} cap (${formatINR(cap)}).`,
+        };
+      }
+      return {
+        badge: `${financials.govt_subsidy_pct}% Subsidy Match`,
+        tone: 'match',
+        note: `Est. subsidy savings: ${formatINR(financials.govt_subsidy_inr)} (${financials.area_type}, ${financials.is_special_category ? 'Special/Women 5% own' : 'General 10% own'}).`,
+      };
+    }
+    case 'UDYAM_FSSAI_COMPLIANCE':
+      if (annualRevenue > 1200000) {
+        return {
+          badge: 'FSSAI State/Basic Check',
+          tone: 'warn',
+          note: `Projected annual turnover (${formatINR(annualRevenue)}) exceeds the ₹12L FSSAI Basic cap; State License may apply.`,
+        };
+      }
+      return {
+        badge: 'Eligible (₹0 Udyam + ₹100 FSSAI)',
+        tone: 'match',
+        note: `Annual revenue ${formatINR(annualRevenue)} fits FSSAI Basic (< ₹12L/yr).`,
+      };
+    case 'GST_COMPOSITION_SCHEME':
+      return {
+        badge: 'Restriction Check',
+        tone: 'warn',
+        note: 'No inter-state sales & no Input Tax Credit allowed under Composition Scheme.',
+      };
+    default:
+      return null;
+  }
 }
 
 const QUICK_FILTERS = [
@@ -76,7 +190,7 @@ function loadCheckedDocs(): Record<string, boolean> {
   }
 }
 
-export function SchemesFinderTab({ language }: SchemesFinderTabProps) {
+export function SchemesFinderTab({ language, financials }: SchemesFinderTabProps) {
   const t = COPY[language];
   const { speechSupported, isListening, startListening } = useSpeech(language);
 
@@ -266,6 +380,7 @@ export function SchemesFinderTab({ language }: SchemesFinderTabProps) {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {result.schemes.map((scheme) => {
               const safePortal = isSafeHttpsUrl(scheme.official_portal);
+              const preCheck = evaluateSchemeEligibility(scheme, financials);
               return (
                 <article
                   key={scheme.scheme_code}
@@ -286,6 +401,27 @@ export function SchemesFinderTab({ language }: SchemesFinderTabProps) {
                         </span>
                       )}
                     </div>
+                    {preCheck && (
+                      <div
+                        className={`rounded-xl border px-3 py-2 text-xs space-y-0.5 ${
+                          preCheck.tone === 'match'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-950/50 dark:border-emerald-800 dark:text-emerald-200'
+                            : preCheck.tone === 'blocker'
+                              ? 'bg-red-50 border-red-200 text-red-900 dark:bg-red-950/50 dark:border-red-800 dark:text-red-200'
+                              : 'bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-200'
+                        }`}
+                      >
+                        <p className="font-bold flex items-center gap-1">
+                          {preCheck.tone === 'match' ? (
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                          ) : (
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                          )}
+                          <span>{preCheck.badge}</span>
+                        </p>
+                        <p>{preCheck.note}</p>
+                      </div>
+                    )}
                     <h4 className="text-base font-bold text-slate-900 dark:text-white leading-snug">
                       {scheme.scheme_name}
                     </h4>
@@ -308,6 +444,22 @@ export function SchemesFinderTab({ language }: SchemesFinderTabProps) {
                 </article>
               );
             })}
+          </div>
+
+          <div className="flex flex-wrap justify-end">
+            <a
+              href={buildSchemesChecklistWhatsAppUrl(
+                result.schemes,
+                result.checklist,
+                checkedDocs
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-emerald-700 dark:border-emerald-500 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 px-4 text-sm font-semibold transition-colors"
+            >
+              <MessageCircle className="h-4 w-4" />
+              <span>Share Checklist on WhatsApp</span>
+            </a>
           </div>
 
           {/* Interactive Document Checklist */}

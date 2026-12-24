@@ -11,12 +11,28 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sqlite3
 import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+WORKSPACE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{2,47}$")
+_pg_workspace_migrated = False
+
+
+def validate_workspace_id(raw: str | None) -> str:
+    """Validate and normalize ``workspace_id`` against strict allowlist regex."""
+    candidate = (raw or "").strip()
+    if not candidate:
+        return "default"
+    if not WORKSPACE_ID_RE.fullmatch(candidate):
+        raise ValueError(
+            "Invalid X-Workspace-Id. Use 3-48 characters (letters, digits, hyphens, underscores)."
+        )
+    return candidate.lower()
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +76,7 @@ def _ensure_sqlite_schema(conn: sqlite3.Connection) -> None:
         """
         CREATE TABLE IF NOT EXISTS founder_ledgers (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            workspace_id TEXT NOT NULL DEFAULT 'default',
             founder_name TEXT NOT NULL DEFAULT 'Founder',
             language_pref TEXT DEFAULT 'hi',
             item_name TEXT NOT NULL,
@@ -72,7 +89,41 @@ def _ensure_sqlite_schema(conn: sqlite3.Connection) -> None:
         )
         """
     )
+    cols = {
+        row[1]
+        for row in conn.execute("PRAGMA table_info(founder_ledgers)").fetchall()
+    }
+    if "workspace_id" not in cols:
+        conn.execute(
+            "ALTER TABLE founder_ledgers ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'default'"
+        )
+    conn.execute(
+        """
+        CREATE INDEX IF NOT EXISTS founder_ledgers_workspace_idx
+        ON founder_ledgers (workspace_id, created_at DESC)
+        """
+    )
     conn.commit()
+
+
+def _ensure_pg_workspace_column(conn: Any) -> None:
+    """Idempotently add ``workspace_id`` column & index for existing Postgres tables."""
+    global _pg_workspace_migrated
+    if _pg_workspace_migrated:
+        return
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "ALTER TABLE founder_ledgers ADD COLUMN IF NOT EXISTS workspace_id TEXT NOT NULL DEFAULT 'default'"
+            )
+            cur.execute(
+                "CREATE INDEX IF NOT EXISTS founder_ledgers_workspace_idx ON founder_ledgers (workspace_id, created_at DESC)"
+            )
+        conn.commit()
+        _pg_workspace_migrated = True
+    except Exception as exc:
+        conn.rollback()
+        logger.warning("Could not ensure workspace_id column in Postgres: %s", exc)
 
 
 def _connect_sqlite() -> sqlite3.Connection:
@@ -141,10 +192,11 @@ def is_postgres_active() -> bool:
 
 def reset_db_state() -> None:
     """Reset cached Postgres probe (useful in tests)."""
-    global _pg_available, _pg_checked_url, _pg_failed_at
+    global _pg_available, _pg_checked_url, _pg_failed_at, _pg_workspace_migrated
     _pg_available = None
     _pg_checked_url = None
     _pg_failed_at = None
+    _pg_workspace_migrated = False
 
 
 def get_db_mode() -> str:
@@ -289,26 +341,31 @@ def upsert_scheme_pg(scheme: dict[str, Any], embedding: list[float]) -> None:
         conn.commit()
 
 
-def insert_ledger_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Persist one or more sanitized ledger entries and return them with IDs."""
+def insert_ledger_entries(
+    entries: list[dict[str, Any]], workspace_id: str = "default"
+) -> list[dict[str, Any]]:
+    """Persist one or more sanitized ledger entries scoped to ``workspace_id``."""
     if not entries:
         return []
+    ws_id = validate_workspace_id(workspace_id)
 
     inserted: list[dict[str, Any]] = []
     if is_postgres_active():
         try:
             with _connect_pg() as conn:
+                _ensure_pg_workspace_column(conn)
                 with conn.cursor() as cur:
                     for entry in entries:
                         cur.execute(
                             """
                             INSERT INTO founder_ledgers (
-                                founder_name, language_pref, item_name, entry_type,
+                                workspace_id, founder_name, language_pref, item_name, entry_type,
                                 quantity, unit_price_inr, total_inr, raw_ocr_text
-                            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                             RETURNING id, created_at
                             """,
                             (
+                                ws_id,
                                 entry.get("founder_name", "Founder"),
                                 entry.get("language_pref", "hi"),
                                 entry["item_name"],
@@ -323,6 +380,7 @@ def insert_ledger_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]
                         inserted.append(
                             {
                                 "id": int(row_id),
+                                "workspace_id": ws_id,
                                 "founder_name": entry.get("founder_name", "Founder"),
                                 "language_pref": entry.get("language_pref", "hi"),
                                 "item_name": entry["item_name"],
@@ -347,11 +405,12 @@ def insert_ledger_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]
             cur = conn.execute(
                 """
                 INSERT INTO founder_ledgers (
-                    founder_name, language_pref, item_name, entry_type,
+                    workspace_id, founder_name, language_pref, item_name, entry_type,
                     quantity, unit_price_inr, total_inr, raw_ocr_text, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
+                    ws_id,
                     entry.get("founder_name", "Founder"),
                     entry.get("language_pref", "hi"),
                     entry["item_name"],
@@ -366,6 +425,7 @@ def insert_ledger_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]
             inserted.append(
                 {
                     "id": int(cur.lastrowid),
+                    "workspace_id": ws_id,
                     "founder_name": entry.get("founder_name", "Founder"),
                     "language_pref": entry.get("language_pref", "hi"),
                     "item_name": entry["item_name"],
@@ -381,33 +441,38 @@ def insert_ledger_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]
     return inserted
 
 
-def list_ledger_entries() -> list[dict[str, Any]]:
-    """Return all saved ledger entries ordered newest-first."""
+def list_ledger_entries(workspace_id: str = "default") -> list[dict[str, Any]]:
+    """Return saved ledger entries for ``workspace_id`` ordered newest-first."""
+    ws_id = validate_workspace_id(workspace_id)
     if is_postgres_active():
         try:
             with _connect_pg() as conn:
+                _ensure_pg_workspace_column(conn)
                 with conn.cursor() as cur:
                     cur.execute(
                         """
-                        SELECT id, founder_name, language_pref, item_name, entry_type,
+                        SELECT id, workspace_id, founder_name, language_pref, item_name, entry_type,
                                quantity, unit_price_inr, total_inr, raw_ocr_text, created_at
                         FROM founder_ledgers
+                        WHERE workspace_id = %s
                         ORDER BY created_at DESC, id DESC
-                        """
+                        """,
+                        (ws_id,),
                     )
                     rows = cur.fetchall()
             return [
                 {
                     "id": int(r[0]),
-                    "founder_name": r[1],
-                    "language_pref": r[2],
-                    "item_name": r[3],
-                    "entry_type": r[4],
-                    "quantity": round(float(r[5]), 2),
-                    "unit_price_inr": round(float(r[6]), 2),
-                    "total_inr": round(float(r[7]), 2),
-                    "raw_ocr_text": r[8] or "",
-                    "created_at": r[9].isoformat() if hasattr(r[9], "isoformat") else str(r[9]),
+                    "workspace_id": r[1],
+                    "founder_name": r[2],
+                    "language_pref": r[3],
+                    "item_name": r[4],
+                    "entry_type": r[5],
+                    "quantity": round(float(r[6]), 2),
+                    "unit_price_inr": round(float(r[7]), 2),
+                    "total_inr": round(float(r[8]), 2),
+                    "raw_ocr_text": r[9] or "",
+                    "created_at": r[10].isoformat() if hasattr(r[10], "isoformat") else str(r[10]),
                 }
                 for r in rows
             ]
@@ -417,15 +482,18 @@ def list_ledger_entries() -> list[dict[str, Any]]:
     with _connect_sqlite() as conn:
         rows = conn.execute(
             """
-            SELECT id, founder_name, language_pref, item_name, entry_type,
+            SELECT id, workspace_id, founder_name, language_pref, item_name, entry_type,
                    quantity, unit_price_inr, total_inr, raw_ocr_text, created_at
             FROM founder_ledgers
+            WHERE workspace_id = ?
             ORDER BY id DESC
-            """
+            """,
+            (ws_id,),
         ).fetchall()
     return [
         {
             "id": int(r["id"]),
+            "workspace_id": r["workspace_id"],
             "founder_name": r["founder_name"],
             "language_pref": r["language_pref"],
             "item_name": r["item_name"],
@@ -441,16 +509,16 @@ def list_ledger_entries() -> list[dict[str, Any]]:
 
 
 def update_ledger_entry(
-    entry_id: int, updates: dict[str, Any]
+    entry_id: int, updates: dict[str, Any], workspace_id: str = "default"
 ) -> dict[str, Any] | None:
-    """Update an existing ledger entry with parameterized SQL and recompute total."""
+    """Update an existing ledger entry scoped to ``workspace_id`` and recompute total."""
+    ws_id = validate_workspace_id(workspace_id)
     allowed_fields = {"item_name", "entry_type", "quantity", "unit_price_inr", "total_inr"}
     clean = {k: v for k, v in updates.items() if k in allowed_fields and v is not None}
     if not clean:
         return None
 
-    # Fetch current row to recompute total cleanly if qty or unit_price changed
-    existing = next((e for e in list_ledger_entries() if e["id"] == entry_id), None)
+    existing = next((e for e in list_ledger_entries(ws_id) if e["id"] == entry_id), None)
     if existing is None:
         return None
 
@@ -468,6 +536,7 @@ def update_ledger_entry(
     if is_postgres_active():
         try:
             with _connect_pg() as conn:
+                _ensure_pg_workspace_column(conn)
                 with conn.cursor() as cur:
                     cur.execute(
                         """
@@ -477,11 +546,11 @@ def update_ledger_entry(
                             quantity = %s,
                             unit_price_inr = %s,
                             total_inr = %s
-                        WHERE id = %s
-                        RETURNING id, founder_name, language_pref, item_name, entry_type,
+                        WHERE id = %s AND workspace_id = %s
+                        RETURNING id, workspace_id, founder_name, language_pref, item_name, entry_type,
                                   quantity, unit_price_inr, total_inr, raw_ocr_text, created_at
                         """,
-                        (item_name, entry_type, quantity, unit_price_inr, total_inr, entry_id),
+                        (item_name, entry_type, quantity, unit_price_inr, total_inr, entry_id, ws_id),
                     )
                     r = cur.fetchone()
                 conn.commit()
@@ -489,15 +558,16 @@ def update_ledger_entry(
                 return None
             return {
                 "id": int(r[0]),
-                "founder_name": r[1],
-                "language_pref": r[2],
-                "item_name": r[3],
-                "entry_type": r[4],
-                "quantity": round(float(r[5]), 2),
-                "unit_price_inr": round(float(r[6]), 2),
-                "total_inr": round(float(r[7]), 2),
-                "raw_ocr_text": r[8] or "",
-                "created_at": r[9].isoformat() if hasattr(r[9], "isoformat") else str(r[9]),
+                "workspace_id": r[1],
+                "founder_name": r[2],
+                "language_pref": r[3],
+                "item_name": r[4],
+                "entry_type": r[5],
+                "quantity": round(float(r[6]), 2),
+                "unit_price_inr": round(float(r[7]), 2),
+                "total_inr": round(float(r[8]), 2),
+                "raw_ocr_text": r[9] or "",
+                "created_at": r[10].isoformat() if hasattr(r[10], "isoformat") else str(r[10]),
             }
         except Exception as exc:
             logger.warning("Postgres update failed (%s); falling back to SQLite.", exc)
@@ -511,25 +581,26 @@ def update_ledger_entry(
                 quantity = ?,
                 unit_price_inr = ?,
                 total_inr = ?
-            WHERE id = ?
+            WHERE id = ? AND workspace_id = ?
             """,
-            (item_name, entry_type, quantity, unit_price_inr, total_inr, entry_id),
+            (item_name, entry_type, quantity, unit_price_inr, total_inr, entry_id, ws_id),
         )
         conn.commit()
         if cur.rowcount == 0:
             return None
         row = conn.execute(
             """
-            SELECT id, founder_name, language_pref, item_name, entry_type,
+            SELECT id, workspace_id, founder_name, language_pref, item_name, entry_type,
                    quantity, unit_price_inr, total_inr, raw_ocr_text, created_at
-            FROM founder_ledgers WHERE id = ?
+            FROM founder_ledgers WHERE id = ? AND workspace_id = ?
             """,
-            (entry_id,),
+            (entry_id, ws_id),
         ).fetchone()
     if row is None:
         return None
     return {
         "id": int(row["id"]),
+        "workspace_id": row["workspace_id"],
         "founder_name": row["founder_name"],
         "language_pref": row["language_pref"],
         "item_name": row["item_name"],
@@ -542,13 +613,18 @@ def update_ledger_entry(
     }
 
 
-def delete_all_ledger_entries() -> int:
-    """Delete all ledger entries (used strictly by admin-authenticated reset)."""
+def delete_all_ledger_entries(workspace_id: str | None = None) -> int:
+    """Delete ledger entries (optionally scoped to one workspace) for admin reset."""
+    ws_id = validate_workspace_id(workspace_id) if workspace_id else None
     if is_postgres_active():
         try:
             with _connect_pg() as conn:
+                _ensure_pg_workspace_column(conn)
                 with conn.cursor() as cur:
-                    cur.execute("DELETE FROM founder_ledgers")
+                    if ws_id:
+                        cur.execute("DELETE FROM founder_ledgers WHERE workspace_id = %s", (ws_id,))
+                    else:
+                        cur.execute("DELETE FROM founder_ledgers")
                     removed = cur.rowcount or 0
                 conn.commit()
             return int(removed)
@@ -556,14 +632,18 @@ def delete_all_ledger_entries() -> int:
             logger.warning("Postgres reset failed (%s); falling back to SQLite.", exc)
 
     with _connect_sqlite() as conn:
-        cur = conn.execute("DELETE FROM founder_ledgers")
+        if ws_id:
+            cur = conn.execute("DELETE FROM founder_ledgers WHERE workspace_id = ?", (ws_id,))
+        else:
+            cur = conn.execute("DELETE FROM founder_ledgers")
         conn.commit()
         return int(cur.rowcount or 0)
 
 
-def seed_demo_ledger_if_empty() -> list[dict[str, Any]]:
-    """Seed 2 realistic micro-enterprise entries if the ledger is currently empty."""
-    existing = list_ledger_entries()
+def seed_demo_ledger_if_empty(workspace_id: str = "default") -> list[dict[str, Any]]:
+    """Seed 2 realistic micro-enterprise entries if ``workspace_id`` is empty."""
+    ws_id = validate_workspace_id(workspace_id)
+    existing = list_ledger_entries(ws_id)
     if existing:
         return existing
     sample_entries = [
@@ -588,17 +668,22 @@ def seed_demo_ledger_if_empty() -> list[dict[str, Any]]:
             "raw_ocr_text": "Sample Starter Entry — Daily Sales",
         },
     ]
-    insert_ledger_entries(sample_entries)
-    return list_ledger_entries()
+    insert_ledger_entries(sample_entries, workspace_id=ws_id)
+    return list_ledger_entries(ws_id)
 
 
-def delete_ledger_entry(entry_id: int) -> bool:
-    """Delete a ledger entry by ID. Return True if a row was removed."""
+def delete_ledger_entry(entry_id: int, workspace_id: str = "default") -> bool:
+    """Delete a ledger entry by ID within ``workspace_id``. Return True if removed."""
+    ws_id = validate_workspace_id(workspace_id)
     if is_postgres_active():
         try:
             with _connect_pg() as conn:
+                _ensure_pg_workspace_column(conn)
                 with conn.cursor() as cur:
-                    cur.execute("DELETE FROM founder_ledgers WHERE id = %s", (entry_id,))
+                    cur.execute(
+                        "DELETE FROM founder_ledgers WHERE id = %s AND workspace_id = %s",
+                        (entry_id, ws_id),
+                    )
                     deleted = cur.rowcount > 0
                 conn.commit()
             return deleted
@@ -606,7 +691,10 @@ def delete_ledger_entry(entry_id: int) -> bool:
             logger.warning("Postgres delete failed (%s); falling back to SQLite.", exc)
 
     with _connect_sqlite() as conn:
-        cur = conn.execute("DELETE FROM founder_ledgers WHERE id = ?", (entry_id,))
+        cur = conn.execute(
+            "DELETE FROM founder_ledgers WHERE id = ? AND workspace_id = ?",
+            (entry_id, ws_id),
+        )
         conn.commit()
         return cur.rowcount > 0
 

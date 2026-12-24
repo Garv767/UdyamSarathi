@@ -5,6 +5,7 @@ import {
   Calculator,
   CheckCircle2,
   Loader2,
+  MessageCircle,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -12,7 +13,9 @@ import {
 import { useSpeech } from '../hooks/useSpeech';
 import { formatINR, recalculateStressTest, runStressTest } from '../lib/api';
 import { COPY, SAMPLE_PERSONAS } from '../lib/i18n';
+import { buildStressTestWhatsAppUrl } from '../lib/share';
 import type {
+  FinancialEvaluation,
   Language,
   PitchDraftState,
   StressTestResponse,
@@ -20,12 +23,14 @@ import type {
 } from '../types/api';
 import { ListenButton } from './ListenButton';
 import { MicButton } from './MicButton';
+import { ViabilityGauge } from './ViabilityGauge';
 import { WhatIfSliders } from './WhatIfSliders';
 
 interface IdeaStressTestTabProps {
   language: Language;
   onLanguageChange: (lang: Language) => void;
   onSendToPitch: (draft: PitchDraftState) => void;
+  onFinancialsUpdate?: (financials: FinancialEvaluation) => void;
 }
 
 const FATAL_FLAW_DEMO_TEXT =
@@ -60,6 +65,7 @@ export function IdeaStressTestTab({
   language,
   onLanguageChange,
   onSendToPitch,
+  onFinancialsUpdate,
 }: IdeaStressTestTabProps) {
   const t = COPY[language];
   const { speechSupported, isListening, speechError, startListening } = useSpeech(language);
@@ -87,6 +93,12 @@ export function IdeaStressTestTab({
       abortRef.current?.abort();
     };
   }, []);
+
+  useEffect(() => {
+    if (result?.financials && onFinancialsUpdate) {
+      onFinancialsUpdate(result.financials);
+    }
+  }, [result, onFinancialsUpdate]);
 
   useEffect(() => {
     if (!loading) {
@@ -462,6 +474,9 @@ export function IdeaStressTestTab({
             </div>
           </div>
 
+          {/* Pure SVG Live Break-Even & Cash-Flow Gauge */}
+          <ViabilityGauge financials={result.financials} />
+
           {/* What-If Interactive Sliders */}
           {baseline && scenarioInputs && (
             <WhatIfSliders
@@ -525,7 +540,7 @@ export function IdeaStressTestTab({
               </details>
             )}
 
-            <div className="pt-2">
+            <div className="pt-2 flex flex-wrap gap-3">
               <button
                 type="button"
                 onClick={() =>
@@ -545,6 +560,16 @@ export function IdeaStressTestTab({
                 <span>{t.advisor.sendToPitchBtn}</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
+
+              <a
+                href={buildStressTestWhatsAppUrl(result.financials, message)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-700 dark:border-emerald-500 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 font-semibold px-5 py-2.5 transition-colors"
+              >
+                <MessageCircle className="h-4 w-4" />
+                <span>Share on WhatsApp (PII-Masked)</span>
+              </a>
             </div>
           </section>
         </div>

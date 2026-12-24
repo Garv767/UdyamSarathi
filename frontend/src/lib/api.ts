@@ -4,12 +4,21 @@ import type {
   Language,
   LedgerListResponse,
   LedgerOCRResponse,
+  LedgerSummary,
   LoanPitchResponse,
   RecalculateResponse,
   SchemeMatchResponse,
   StressTestResponse,
   UnitEconomicsInput,
 } from '../types/api';
+import { getOrCreateWorkspaceId } from './workspace';
+
+function workspaceHeaders(extra?: Record<string, string>): Record<string, string> {
+  return {
+    'X-Workspace-Id': getOrCreateWorkspaceId(),
+    ...(extra ?? {}),
+  };
+}
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 
@@ -124,6 +133,7 @@ export function generateLoanPitch(payload: {
   language: 'hi' | 'ta';
   financials: FinancialEvaluation | Record<string, unknown>;
   recommended_schemes?: string[];
+  ledger_summary?: LedgerSummary;
 }): Promise<LoanPitchResponse> {
   return request<LoanPitchResponse>('/api/pitch/generate', {
     method: 'POST',
@@ -133,7 +143,11 @@ export function generateLoanPitch(payload: {
 }
 
 export function fetchLedger(): Promise<LedgerListResponse> {
-  return request<LedgerListResponse>('/api/ledger', undefined, 15000);
+  return request<LedgerListResponse>(
+    '/api/ledger',
+    { headers: workspaceHeaders() },
+    15000
+  );
 }
 
 export function uploadReceiptOCR(
@@ -146,6 +160,37 @@ export function uploadReceiptOCR(
   formData.append('founder_name', founderName || 'Founder');
   formData.append('language_pref', languagePref);
   return request<LedgerOCRResponse>('/api/ledger/ocr', {
+    method: 'POST',
+    headers: workspaceHeaders(),
+    body: formData,
+  });
+}
+
+export function submitVoiceLedger(payload: {
+  transcript: string;
+  founder_name: string;
+  language_pref: Language;
+}): Promise<LedgerOCRResponse> {
+  return request<LedgerOCRResponse>('/api/ledger/voice', {
+    method: 'POST',
+    headers: workspaceHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+}
+
+export function transcribeAudio(
+  audioBlob: Blob,
+  languagePref: Language
+): Promise<{ transcript: string }> {
+  const ext = audioBlob.type.includes('mp4')
+    ? 'mp4'
+    : audioBlob.type.includes('ogg')
+      ? 'ogg'
+      : 'webm';
+  const formData = new FormData();
+  formData.append('file', audioBlob, `voice.${ext}`);
+  formData.append('language_pref', languagePref);
+  return request<{ transcript: string }>('/api/voice/transcribe', {
     method: 'POST',
     body: formData,
   });
@@ -161,7 +206,7 @@ export function createLedgerEntry(payload: {
 }): Promise<LedgerListResponse> {
   return request<LedgerListResponse>('/api/ledger/entries', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: workspaceHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
   }, 15000);
 }
@@ -177,7 +222,7 @@ export function updateLedgerEntry(
 ): Promise<LedgerListResponse> {
   return request<LedgerListResponse>(`/api/ledger/${id}`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: workspaceHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
   }, 15000);
 }
@@ -185,12 +230,14 @@ export function updateLedgerEntry(
 export function seedLedgerDemo(): Promise<LedgerListResponse> {
   return request<LedgerListResponse>('/api/ledger/seed', {
     method: 'POST',
+    headers: workspaceHeaders(),
   }, 15000);
 }
 
 export function deleteLedgerEntry(id: number): Promise<LedgerListResponse & { deleted_id: number }> {
   return request<LedgerListResponse & { deleted_id: number }>(`/api/ledger/${id}`, {
     method: 'DELETE',
+    headers: workspaceHeaders(),
   }, 15000);
 }
 

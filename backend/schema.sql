@@ -22,6 +22,7 @@ ON msme_schemes USING hnsw (embedding vector_cosine_ops);
 
 CREATE TABLE IF NOT EXISTS founder_ledgers (
     id SERIAL PRIMARY KEY,
+    workspace_id TEXT NOT NULL DEFAULT 'default',
     founder_name TEXT NOT NULL DEFAULT 'Founder',
     language_pref VARCHAR(10) DEFAULT 'hi',
     item_name TEXT NOT NULL,
@@ -32,3 +33,10 @@ CREATE TABLE IF NOT EXISTS founder_ledgers (
     raw_ocr_text TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Safe migration for existing deployments
+ALTER TABLE founder_ledgers
+    ADD COLUMN IF NOT EXISTS workspace_id TEXT NOT NULL DEFAULT 'default';
+
+CREATE INDEX IF NOT EXISTS founder_ledgers_workspace_idx
+ON founder_ledgers (workspace_id, created_at DESC);

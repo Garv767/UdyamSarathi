@@ -25,6 +25,8 @@ _AI_PATHS = {
     "/api/advisor/stress-test",
     "/api/pitch/generate",
     "/api/ledger/ocr",
+    "/api/ledger/voice",
+    "/api/voice/transcribe",
     "/api/schemes/match",
 }
 

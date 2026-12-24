@@ -135,6 +135,7 @@ export interface LedgerSummary {
 }
 
 export interface LedgerListResponse {
+  workspace_id?: string;
   entries: LedgerEntry[];
   summary: LedgerSummary;
   db_mode: 'postgres' | 'fallback';
