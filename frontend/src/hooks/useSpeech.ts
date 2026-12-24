@@ -42,14 +42,46 @@ function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+function findBestVoice(voices: SpeechSynthesisVoice[], locale: string): SpeechSynthesisVoice | null {
+  const exact = voices.find((v) => v.lang.toLowerCase() === locale.toLowerCase());
+  if (exact) return exact;
+  const prefix = locale.split('-')[0].toLowerCase();
+  return voices.find((v) => v.lang.toLowerCase().startsWith(prefix)) ?? null;
+}
+
 export function useSpeech(language: Language) {
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const recognitionRef = useRef<SpeechRecognitionInstanceLike | null>(null);
+
   const speechSupported = Boolean(getSpeechRecognitionCtor());
   const ttsSupported =
     typeof window !== 'undefined' && 'speechSynthesis' in window;
+
+  useEffect(() => {
+    if (!ttsSupported) return;
+    const syncVoices = () => {
+      setVoices(window.speechSynthesis.getVoices());
+    };
+    syncVoices();
+    window.speechSynthesis.addEventListener('voiceschanged', syncVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener('voiceschanged', syncVoices);
+    };
+  }, [ttsSupported]);
+
+  // Update active recognition lang & stop playback cleanly when language switches
+  useEffect(() => {
+    if (recognitionRef.current) {
+      recognitionRef.current.lang = LOCALE_MAP[language];
+    }
+    if (ttsSupported && isSpeaking) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+    }
+  }, [language, ttsSupported, isSpeaking]);
 
   useEffect(() => {
     return () => {
@@ -59,6 +91,9 @@ export function useSpeech(language: Language) {
       }
     };
   }, []);
+
+  const hasMatchingVoice =
+    voices.length === 0 || Boolean(findBestVoice(voices, LOCALE_MAP[language]));
 
   const stopListening = useCallback(() => {
     recognitionRef.current?.stop();
@@ -140,16 +175,11 @@ export function useSpeech(language: Language) {
       utterance.lang = targetLocale;
       utterance.rate = 0.96;
 
-      const voices = window.speechSynthesis.getVoices();
-      const langPrefix = targetLocale.split('-')[0].toLowerCase();
-      const exactMatch = voices.find(
-        (v) => v.lang.toLowerCase() === targetLocale.toLowerCase()
-      );
-      const prefixMatch = voices.find((v) =>
-        v.lang.toLowerCase().startsWith(langPrefix)
-      );
-      if (exactMatch ?? prefixMatch) {
-        utterance.voice = exactMatch ?? prefixMatch ?? null;
+      const available =
+        voices.length > 0 ? voices : window.speechSynthesis.getVoices();
+      const matched = findBestVoice(available, targetLocale);
+      if (matched) {
+        utterance.voice = matched;
       }
 
       utterance.onstart = () => setIsSpeaking(true);
@@ -159,12 +189,13 @@ export function useSpeech(language: Language) {
       setIsSpeaking(true);
       window.speechSynthesis.speak(utterance);
     },
-    [language, isSpeaking, stopSpeaking, ttsSupported]
+    [language, isSpeaking, stopSpeaking, ttsSupported, voices]
   );
 
   return {
     speechSupported,
     ttsSupported,
+    hasMatchingVoice,
     isListening,
     isSpeaking,
     speechError,

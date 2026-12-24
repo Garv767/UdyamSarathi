@@ -14,16 +14,22 @@ import re
 from typing import Any
 
 from services.db import (
-    has_pgvector_embeddings,
+    is_postgres_active,
     load_seed_schemes,
     search_schemes_pgvector,
 )
-from services.llm import embed_text, is_llm_configured
+from services.llm import (
+    embed_text,
+    embed_texts,
+    get_embedding_dimensions,
+    get_embedding_model,
+    is_llm_configured,
+)
 
 logger = logging.getLogger(__name__)
 
-# Cached in-memory embeddings keyed by scheme_code
-_memory_embeddings: dict[str, list[float]] = {}
+# Cached in-memory embeddings keyed by (model, dims, scheme_code)
+_memory_embeddings: dict[tuple[str, int, str], list[float]] = {}
 
 # Lightweight multilingual intent synonyms for offline keyword fallback
 SYNONYM_GROUPS: dict[str, list[str]] = {
@@ -184,32 +190,44 @@ def retrieve_schemes(
     """Retrieve ``top_k`` relevant schemes and report the retrieval mode."""
     k = max(1, min(int(top_k), 6))
 
-    # Mode 1: PostgreSQL + pgvector
-    if has_pgvector_embeddings() and is_llm_configured():
+    # Mode 1: PostgreSQL + pgvector (skip redundant COUNT(*) pre-query to save a Neon round-trip)
+    embed_failed = False
+    if is_postgres_active() and is_llm_configured():
         try:
             q_vec = embed_text(query)
             results = search_schemes_pgvector(q_vec, top_k=k)
             if results:
                 return results, "pgvector"
         except Exception as exc:
+            embed_failed = True
             logger.warning("pgvector retrieval failed (%s); falling back.", exc)
 
     schemes = load_seed_schemes()
     if not schemes:
         return [], "keyword_fallback"
 
-    # Mode 2: In-memory Gemini embedding cosine similarity
-    if is_llm_configured():
+    # Mode 2: In-memory Gemini embedding cosine similarity (batched in 1 call)
+    # Skip if Mode 1 already failed inside Gemini embedding so we don't double-wait.
+    if is_llm_configured() and not embed_failed:
         try:
-            q_vec = embed_text(query)
+            model_name = get_embedding_model()
+            dims = get_embedding_dimensions()
+            missing = [
+                s for s in schemes if (model_name, dims, s["scheme_code"]) not in _memory_embeddings
+            ]
+            if missing:
+                docs = [build_scheme_document_text(s) for s in missing]
+                batch_vecs = embed_texts(docs + [query])
+                for s, vec in zip(missing, batch_vecs[:-1]):
+                    _memory_embeddings[(model_name, dims, s["scheme_code"])] = vec
+                q_vec = batch_vecs[-1]
+            else:
+                q_vec = embed_text(query)
+
             scored: list[dict[str, Any]] = []
             for scheme in schemes:
-                code = scheme["scheme_code"]
-                if code not in _memory_embeddings:
-                    _memory_embeddings[code] = embed_text(
-                        build_scheme_document_text(scheme)
-                    )
-                sim = _cosine_similarity(q_vec, _memory_embeddings[code])
+                vec = _memory_embeddings[(model_name, dims, scheme["scheme_code"])]
+                sim = _cosine_similarity(q_vec, vec)
                 item = dict(scheme)
                 item["score"] = round(sim, 4)
                 scored.append(item)

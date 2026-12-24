@@ -440,6 +440,158 @@ def list_ledger_entries() -> list[dict[str, Any]]:
     ]
 
 
+def update_ledger_entry(
+    entry_id: int, updates: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Update an existing ledger entry with parameterized SQL and recompute total."""
+    allowed_fields = {"item_name", "entry_type", "quantity", "unit_price_inr", "total_inr"}
+    clean = {k: v for k, v in updates.items() if k in allowed_fields and v is not None}
+    if not clean:
+        return None
+
+    # Fetch current row to recompute total cleanly if qty or unit_price changed
+    existing = next((e for e in list_ledger_entries() if e["id"] == entry_id), None)
+    if existing is None:
+        return None
+
+    item_name = str(clean.get("item_name", existing["item_name"])).strip()[:200]
+    entry_type = str(clean.get("entry_type", existing["entry_type"]))
+    if entry_type not in {"sale", "expense"}:
+        entry_type = existing["entry_type"]
+    quantity = float(clean.get("quantity", existing["quantity"]))
+    unit_price_inr = float(clean.get("unit_price_inr", existing["unit_price_inr"]))
+    if "total_inr" in clean and "quantity" not in clean and "unit_price_inr" not in clean:
+        total_inr = float(clean["total_inr"])
+    else:
+        total_inr = round(quantity * unit_price_inr, 2)
+
+    if is_postgres_active():
+        try:
+            with _connect_pg() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        UPDATE founder_ledgers
+                        SET item_name = %s,
+                            entry_type = %s,
+                            quantity = %s,
+                            unit_price_inr = %s,
+                            total_inr = %s
+                        WHERE id = %s
+                        RETURNING id, founder_name, language_pref, item_name, entry_type,
+                                  quantity, unit_price_inr, total_inr, raw_ocr_text, created_at
+                        """,
+                        (item_name, entry_type, quantity, unit_price_inr, total_inr, entry_id),
+                    )
+                    r = cur.fetchone()
+                conn.commit()
+            if r is None:
+                return None
+            return {
+                "id": int(r[0]),
+                "founder_name": r[1],
+                "language_pref": r[2],
+                "item_name": r[3],
+                "entry_type": r[4],
+                "quantity": round(float(r[5]), 2),
+                "unit_price_inr": round(float(r[6]), 2),
+                "total_inr": round(float(r[7]), 2),
+                "raw_ocr_text": r[8] or "",
+                "created_at": r[9].isoformat() if hasattr(r[9], "isoformat") else str(r[9]),
+            }
+        except Exception as exc:
+            logger.warning("Postgres update failed (%s); falling back to SQLite.", exc)
+
+    with _connect_sqlite() as conn:
+        cur = conn.execute(
+            """
+            UPDATE founder_ledgers
+            SET item_name = ?,
+                entry_type = ?,
+                quantity = ?,
+                unit_price_inr = ?,
+                total_inr = ?
+            WHERE id = ?
+            """,
+            (item_name, entry_type, quantity, unit_price_inr, total_inr, entry_id),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return None
+        row = conn.execute(
+            """
+            SELECT id, founder_name, language_pref, item_name, entry_type,
+                   quantity, unit_price_inr, total_inr, raw_ocr_text, created_at
+            FROM founder_ledgers WHERE id = ?
+            """,
+            (entry_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    return {
+        "id": int(row["id"]),
+        "founder_name": row["founder_name"],
+        "language_pref": row["language_pref"],
+        "item_name": row["item_name"],
+        "entry_type": row["entry_type"],
+        "quantity": round(float(row["quantity"]), 2),
+        "unit_price_inr": round(float(row["unit_price_inr"]), 2),
+        "total_inr": round(float(row["total_inr"]), 2),
+        "raw_ocr_text": row["raw_ocr_text"] or "",
+        "created_at": row["created_at"],
+    }
+
+
+def delete_all_ledger_entries() -> int:
+    """Delete all ledger entries (used strictly by admin-authenticated reset)."""
+    if is_postgres_active():
+        try:
+            with _connect_pg() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM founder_ledgers")
+                    removed = cur.rowcount or 0
+                conn.commit()
+            return int(removed)
+        except Exception as exc:
+            logger.warning("Postgres reset failed (%s); falling back to SQLite.", exc)
+
+    with _connect_sqlite() as conn:
+        cur = conn.execute("DELETE FROM founder_ledgers")
+        conn.commit()
+        return int(cur.rowcount or 0)
+
+
+def seed_demo_ledger_if_empty() -> list[dict[str, Any]]:
+    """Seed 2 realistic micro-enterprise entries if the ledger is currently empty."""
+    existing = list_ledger_entries()
+    if existing:
+        return existing
+    sample_entries = [
+        {
+            "founder_name": "Meena Devi",
+            "language_pref": "hi",
+            "item_name": "Urad Dal & Spices (Raw Material)",
+            "entry_type": "expense",
+            "quantity": 10.0,
+            "unit_price_inr": 120.0,
+            "total_inr": 1200.0,
+            "raw_ocr_text": "Sample Starter Entry — Raw Material Bill",
+        },
+        {
+            "founder_name": "Meena Devi",
+            "language_pref": "hi",
+            "item_name": "Handmade Papad Packs (Retail)",
+            "entry_type": "sale",
+            "quantity": 25.0,
+            "unit_price_inr": 120.0,
+            "total_inr": 3000.0,
+            "raw_ocr_text": "Sample Starter Entry — Daily Sales",
+        },
+    ]
+    insert_ledger_entries(sample_entries)
+    return list_ledger_entries()
+
+
 def delete_ledger_entry(entry_id: int) -> bool:
     """Delete a ledger entry by ID. Return True if a row was removed."""
     if is_postgres_active():

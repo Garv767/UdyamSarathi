@@ -10,7 +10,7 @@ interface ListenButtonProps {
 }
 
 export function ListenButton({ text, language, className = '' }: ListenButtonProps) {
-  const { ttsSupported, isSpeaking, speak } = useSpeech(language);
+  const { ttsSupported, hasMatchingVoice, isSpeaking, speak } = useSpeech(language);
   const t = COPY[language];
 
   if (!ttsSupported || !text.trim()) {
@@ -18,26 +18,33 @@ export function ListenButton({ text, language, className = '' }: ListenButtonPro
   }
 
   return (
-    <button
-      type="button"
-      onClick={() => speak(text, language)}
-      className={`min-h-[44px] inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
-        isSpeaking
-          ? 'bg-amber-600 hover:bg-amber-700 text-white'
-          : 'bg-emerald-700 hover:bg-emerald-800 text-white'
-      } ${className}`}
-    >
-      {isSpeaking ? (
-        <>
-          <Square className="h-4 w-4 fill-current" />
-          <span>{t.voice.stop}</span>
-        </>
-      ) : (
-        <>
-          <Volume2 className="h-4 w-4" />
-          <span>{t.voice.listen}</span>
-        </>
+    <div className="inline-flex flex-col items-end gap-1">
+      <button
+        type="button"
+        onClick={() => speak(text, language)}
+        className={`min-h-[44px] inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
+          isSpeaking
+            ? 'bg-amber-600 hover:bg-amber-700 text-white'
+            : 'bg-emerald-700 hover:bg-emerald-800 text-white'
+        } ${className}`}
+      >
+        {isSpeaking ? (
+          <>
+            <Square className="h-4 w-4 fill-current" />
+            <span>{t.voice.stop}</span>
+          </>
+        ) : (
+          <>
+            <Volume2 className="h-4 w-4" />
+            <span>{t.voice.listen}</span>
+          </>
+        )}
+      </button>
+      {!hasMatchingVoice && language !== 'en' && (
+        <span className="text-[11px] text-amber-800 dark:text-amber-300">
+          No {language === 'hi' ? 'Hindi' : 'Tamil'} system voice found — browser default used.
+        </span>
       )}
-    </button>
+    </div>
   );
 }

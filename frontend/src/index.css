@@ -3,8 +3,11 @@
 @tailwind utilities;
 
 @layer base {
-  html {
+  html,
+  body {
     font-family: 'Noto Sans', 'Noto Sans Devanagari', 'Noto Sans Tamil', system-ui, sans-serif;
+    overflow-x: hidden;
+    max-width: 100vw;
   }
 
   button,
@@ -39,9 +42,11 @@
     display: none !important;
   }
 
+  html,
   body {
     background: #ffffff !important;
     color: #0f172a !important;
+    overflow: visible !important;
   }
 
   .print-container {
