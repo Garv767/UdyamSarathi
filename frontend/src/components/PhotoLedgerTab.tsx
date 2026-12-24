@@ -1,18 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Camera,
+  Check,
+  CheckCircle2,
   Download,
   Loader2,
+  Pencil,
   ReceiptText,
   Trash2,
   TrendingDown,
   TrendingUp,
   Wallet,
+  X,
 } from 'lucide-react';
 import {
   deleteLedgerEntry,
   fetchLedger,
   formatINR,
+  seedLedgerDemo,
+  updateLedgerEntry,
   uploadReceiptOCR,
 } from '../lib/api';
 import { COPY } from '../lib/i18n';
@@ -34,12 +40,19 @@ const EMPTY_SUMMARY: LedgerSummary = {
   entry_count: 0,
 };
 
+interface EditDraft {
+  item_name: string;
+  entry_type: 'sale' | 'expense';
+  quantity: string;
+  unit_price_inr: string;
+}
+
 export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
   const t = COPY[language];
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pickSeqRef = useRef(0);
 
-  const [founderName, setFounderName] = useState('Founder');
+  const [founderName, setFounderName] = useState('Meena Devi');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -50,14 +63,32 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
   const [loadingList, setLoadingList] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [slowNotice, setSlowNotice] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   useEffect(() => {
     let active = true;
     setLoadingList(true);
     fetchLedger()
-      .then((res) => {
+      .then(async (res) => {
         if (!active) return;
+        if (res.entries.length === 0) {
+          // Pre-seed 2 realistic entries so the dashboard looks alive immediately
+          try {
+            const seeded = await seedLedgerDemo();
+            if (!active) return;
+            setEntries(seeded.entries);
+            setSummary(seeded.summary);
+            return;
+          } catch {
+            // Fall through to empty list if seed fails
+          }
+        }
         setEntries(res.entries);
         setSummary(res.summary);
       })
@@ -74,6 +105,15 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
   }, []);
 
   useEffect(() => {
+    if (!scanning) {
+      setSlowNotice(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlowNotice(true), 3000);
+    return () => window.clearTimeout(timer);
+  }, [scanning]);
+
+  useEffect(() => {
     return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
@@ -86,6 +126,7 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
     setPreviewUrl(null);
     setSelectedFile(null);
     setError(null);
+    setSuccessMsg(null);
     setPreparing(true);
 
     try {
@@ -120,6 +161,7 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
     }
     setScanning(true);
     setError(null);
+    setSuccessMsg(null);
     try {
       const res = await uploadReceiptOCR(selectedFile, founderName, language);
       setEntries(res.entries);
@@ -131,6 +173,9 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
         setPreviewUrl(null);
       }
       if (fileInputRef.current) fileInputRef.current.value = '';
+      setSuccessMsg(
+        `Scanned bill and added ${res.added_entries.length} line item(s). Tap any pencil icon to fix misread numbers.`
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Receipt scan failed');
     } finally {
@@ -138,12 +183,60 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
     }
   };
 
+  const startEdit = (entry: LedgerEntry) => {
+    setEditingId(entry.id);
+    setEditDraft({
+      item_name: entry.item_name,
+      entry_type: entry.entry_type,
+      quantity: String(entry.quantity),
+      unit_price_inr: String(entry.unit_price_inr),
+    });
+    setError(null);
+    setSuccessMsg(null);
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditDraft(null);
+  };
+
+  const saveEdit = async (id: number) => {
+    if (!editDraft) return;
+    const qty = Number(editDraft.quantity);
+    const price = Number(editDraft.unit_price_inr);
+    if (!editDraft.item_name.trim() || !Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price < 0) {
+      setError('Enter a valid item name, positive quantity, and non-negative unit price.');
+      return;
+    }
+    setSavingEdit(true);
+    setError(null);
+    try {
+      const res = await updateLedgerEntry(id, {
+        item_name: editDraft.item_name.trim(),
+        entry_type: editDraft.entry_type,
+        quantity: qty,
+        unit_price_inr: price,
+      });
+      setEntries(res.entries);
+      setSummary(res.summary);
+      setEditingId(null);
+      setEditDraft(null);
+      setSuccessMsg('Entry updated and daily profit total recalculated.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update entry');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   const handleDelete = async (id: number) => {
     setError(null);
+    setSuccessMsg(null);
     try {
       const res = await deleteLedgerEntry(id);
       setEntries(res.entries);
       setSummary(res.summary);
+      setSuccessMsg('Entry removed and totals updated.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Delete failed');
     }
@@ -166,7 +259,12 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
     link.download = 'udyamsarathi-ledger.csv';
     link.click();
     URL.revokeObjectURL(url);
+    setSuccessMsg('Exported ledger to udyamsarathi-ledger.csv.');
   };
+
+  const totalVolume = Math.max(1, summary.total_sales_inr + summary.total_expenses_inr);
+  const salesPct = Math.round((summary.total_sales_inr / totalVolume) * 100);
+  const expensePct = 100 - salesPct;
 
   return (
     <div className="space-y-6">
@@ -211,12 +309,32 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
         </div>
       </div>
 
+      {/* Compact Sales vs Expense Bar */}
+      {summary.entry_count > 0 && (
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 shadow-sm space-y-2">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-400">
+            <span>Sales ({salesPct}%)</span>
+            <span>Expenses ({expensePct}%)</span>
+          </div>
+          <div className="h-3 w-full rounded-full overflow-hidden flex bg-slate-100 dark:bg-slate-800">
+            <div
+              className="bg-emerald-600 transition-all duration-300"
+              style={{ width: `${salesPct}%` }}
+            />
+            <div
+              className="bg-amber-500 transition-all duration-300"
+              style={{ width: `${expensePct}%` }}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Upload / Camera Card */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-sm space-y-4">
+      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-sm space-y-4">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <ReceiptText className="h-6 w-6 text-emerald-700 dark:text-emerald-400" />
-            {t.ledger.title}
+            <ReceiptText className="h-6 w-6 text-emerald-700 dark:text-emerald-400 shrink-0" />
+            <span>{t.ledger.title}</span>
           </h2>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             {t.ledger.subtitle}
@@ -278,7 +396,7 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
                 alt="Receipt preview"
                 className="mx-auto max-h-56 rounded-xl object-contain border border-slate-200 dark:border-slate-700"
               />
-              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">
                 {selectedFile?.name}
               </p>
             </div>
@@ -295,7 +413,7 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
           )}
         </div>
 
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-col sm:flex-row gap-3">
           <button
             type="button"
             onClick={handleScan}
@@ -305,7 +423,7 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
             {scanning ? (
               <>
                 <Loader2 className="h-5 w-5 animate-spin" />
-                <span>{t.ledger.scanning}</span>
+                <span>{slowNotice ? 'Reading bill... (waking up Vision AI)' : t.ledger.scanning}</span>
               </>
             ) : (
               <>
@@ -331,7 +449,7 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
             <p className="font-semibold text-slate-700 dark:text-slate-300 mb-1">
               {t.ledger.rawOcrTitle}
             </p>
-            <p className="font-mono text-slate-600 dark:text-slate-400 whitespace-pre-wrap">
+            <p className="font-mono text-slate-600 dark:text-slate-400 whitespace-pre-wrap break-words">
               {lastRawText}
             </p>
           </div>
@@ -345,78 +463,319 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
             {error}
           </div>
         )}
+
+        {successMsg && !error && (
+          <div
+            role="status"
+            className="rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 px-4 py-2.5 text-sm font-medium text-emerald-900 dark:text-emerald-200 flex items-center gap-2"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+            <span>{successMsg}</span>
+          </div>
+        )}
       </section>
 
-      {/* Entries Table */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm overflow-hidden">
+      {/* Entries Section: Mobile Cards + Desktop Table */}
+      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm">
         {loadingList ? (
           <div className="py-10 flex items-center justify-center gap-2 text-slate-500">
             <Loader2 className="h-5 w-5 animate-spin" />
-            <span>Loading...</span>
+            <span>Loading ledger...</span>
           </div>
         ) : entries.length === 0 ? (
           <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
             {t.ledger.emptyState}
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 dark:text-slate-400">
-                  <th className="py-3 pr-4 font-semibold">{t.ledger.table.item}</th>
-                  <th className="py-3 pr-4 font-semibold">{t.ledger.table.type}</th>
-                  <th className="py-3 pr-4 font-semibold text-right">{t.ledger.table.qty}</th>
-                  <th className="py-3 pr-4 font-semibold text-right">{t.ledger.table.unitPrice}</th>
-                  <th className="py-3 pr-4 font-semibold text-right">{t.ledger.table.total}</th>
-                  <th className="py-3 font-semibold text-right">{t.ledger.table.action}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {entries.map((entry) => (
-                  <tr key={entry.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                    <td className="py-3 pr-4 font-medium text-slate-900 dark:text-slate-100">
-                      {entry.item_name}
-                      <div className="text-xs font-normal text-slate-500 dark:text-slate-400">
-                        {entry.founder_name}
+          <>
+            {/* Mobile Card List (zero horizontal scroll at 390px) */}
+            <div className="md:hidden space-y-3">
+              {entries.map((entry) => {
+                const isEditing = editingId === entry.id && editDraft !== null;
+                return (
+                  <div
+                    key={entry.id}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950 p-3.5 space-y-2.5"
+                  >
+                    {isEditing && editDraft ? (
+                      <div className="space-y-2.5">
+                        <input
+                          type="text"
+                          value={editDraft.item_name}
+                          onChange={(e) =>
+                            setEditDraft({ ...editDraft, item_name: e.target.value })
+                          }
+                          aria-label="Edit item name"
+                          className="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm"
+                        />
+                        <div className="grid grid-cols-3 gap-2">
+                          <select
+                            value={editDraft.entry_type}
+                            onChange={(e) =>
+                              setEditDraft({
+                                ...editDraft,
+                                entry_type: e.target.value as 'sale' | 'expense',
+                              })
+                            }
+                            aria-label="Edit entry type"
+                            className="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-xs font-semibold"
+                          >
+                            <option value="sale">{t.ledger.table.sale}</option>
+                            <option value="expense">{t.ledger.table.expense}</option>
+                          </select>
+                          <input
+                            type="number"
+                            min="0.01"
+                            step="any"
+                            value={editDraft.quantity}
+                            onChange={(e) =>
+                              setEditDraft({ ...editDraft, quantity: e.target.value })
+                            }
+                            aria-label="Edit quantity"
+                            className="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-sm"
+                          />
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={editDraft.unit_price_inr}
+                            onChange={(e) =>
+                              setEditDraft({ ...editDraft, unit_price_inr: e.target.value })
+                            }
+                            aria-label="Edit unit price"
+                            className="min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-sm"
+                          />
+                        </div>
+                        <div className="flex gap-2 justify-end">
+                          <button
+                            type="button"
+                            onClick={cancelEdit}
+                            className="min-h-[40px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold inline-flex items-center gap-1"
+                          >
+                            <X className="h-3.5 w-3.5" /> Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingEdit}
+                            onClick={() => void saveEdit(entry.id)}
+                            className="min-h-[40px] px-3 rounded-lg bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+                          >
+                            <Check className="h-3.5 w-3.5" /> Save
+                          </button>
+                        </div>
                       </div>
-                    </td>
-                    <td className="py-3 pr-4">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          entry.entry_type === 'sale'
-                            ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
-                            : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'
-                        }`}
-                      >
-                        {entry.entry_type === 'sale'
-                          ? t.ledger.table.sale
-                          : t.ledger.table.expense}
-                      </span>
-                    </td>
-                    <td className="py-3 pr-4 text-right text-slate-700 dark:text-slate-300">
-                      {entry.quantity}
-                    </td>
-                    <td className="py-3 pr-4 text-right text-slate-700 dark:text-slate-300">
-                      {formatINR(entry.unit_price_inr)}
-                    </td>
-                    <td className="py-3 pr-4 text-right font-semibold text-slate-900 dark:text-white">
-                      {formatINR(entry.total_inr)}
-                    </td>
-                    <td className="py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => void handleDelete(entry.id)}
-                        aria-label={`${t.ledger.table.action} ${entry.item_name}`}
-                        className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/60 transition-colors"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </td>
+                    ) : (
+                      <>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-sm text-slate-900 dark:text-white break-words">
+                              {entry.item_name}
+                            </p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              {entry.founder_name}
+                            </p>
+                          </div>
+                          <span
+                            className={`shrink-0 inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                              entry.entry_type === 'sale'
+                                ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
+                                : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'
+                            }`}
+                          >
+                            {entry.entry_type === 'sale'
+                              ? t.ledger.table.sale
+                              : t.ledger.table.expense}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+                          <span>
+                            {entry.quantity} × {formatINR(entry.unit_price_inr)}
+                          </span>
+                          <span className="text-sm font-bold text-slate-900 dark:text-white">
+                            {formatINR(entry.total_inr)}
+                          </span>
+                        </div>
+                        <div className="flex justify-end gap-1 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => startEdit(entry)}
+                            aria-label={`Edit ${entry.item_name}`}
+                            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 dark:text-slate-300 dark:hover:bg-emerald-950/60"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDelete(entry.id)}
+                            aria-label={`${t.ledger.table.action} ${entry.item_name}`}
+                            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-slate-600 hover:text-red-700 hover:bg-red-50 dark:text-slate-300 dark:hover:bg-red-950/60"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500 dark:text-slate-400">
+                    <th className="py-3 pr-4 font-semibold">{t.ledger.table.item}</th>
+                    <th className="py-3 pr-4 font-semibold">{t.ledger.table.type}</th>
+                    <th className="py-3 pr-4 font-semibold text-right">{t.ledger.table.qty}</th>
+                    <th className="py-3 pr-4 font-semibold text-right">{t.ledger.table.unitPrice}</th>
+                    <th className="py-3 pr-4 font-semibold text-right">{t.ledger.table.total}</th>
+                    <th className="py-3 font-semibold text-right">{t.ledger.table.action}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {entries.map((entry) => {
+                    const isEditing = editingId === entry.id && editDraft !== null;
+                    return (
+                      <tr key={entry.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                        {isEditing && editDraft ? (
+                          <>
+                            <td className="py-2 pr-3">
+                              <input
+                                type="text"
+                                value={editDraft.item_name}
+                                onChange={(e) =>
+                                  setEditDraft({ ...editDraft, item_name: e.target.value })
+                                }
+                                aria-label="Edit item name"
+                                className="w-full min-h-[40px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 text-sm"
+                              />
+                            </td>
+                            <td className="py-2 pr-3">
+                              <select
+                                value={editDraft.entry_type}
+                                onChange={(e) =>
+                                  setEditDraft({
+                                    ...editDraft,
+                                    entry_type: e.target.value as 'sale' | 'expense',
+                                  })
+                                }
+                                aria-label="Edit entry type"
+                                className="min-h-[40px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 text-xs font-semibold"
+                              >
+                                <option value="sale">{t.ledger.table.sale}</option>
+                                <option value="expense">{t.ledger.table.expense}</option>
+                              </select>
+                            </td>
+                            <td className="py-2 pr-3 text-right">
+                              <input
+                                type="number"
+                                min="0.01"
+                                step="any"
+                                value={editDraft.quantity}
+                                onChange={(e) =>
+                                  setEditDraft({ ...editDraft, quantity: e.target.value })
+                                }
+                                aria-label="Edit quantity"
+                                className="w-20 min-h-[40px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 text-right text-sm"
+                              />
+                            </td>
+                            <td className="py-2 pr-3 text-right">
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={editDraft.unit_price_inr}
+                                onChange={(e) =>
+                                  setEditDraft({ ...editDraft, unit_price_inr: e.target.value })
+                                }
+                                aria-label="Edit unit price"
+                                className="w-24 min-h-[40px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 text-right text-sm"
+                              />
+                            </td>
+                            <td className="py-2 pr-3 text-right font-semibold text-slate-900 dark:text-white">
+                              {formatINR(
+                                (Number(editDraft.quantity) || 0) *
+                                  (Number(editDraft.unit_price_inr) || 0)
+                              )}
+                            </td>
+                            <td className="py-2 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                disabled={savingEdit}
+                                onClick={() => void saveEdit(entry.id)}
+                                aria-label="Save changes"
+                                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg bg-emerald-700 text-white mr-1 disabled:opacity-50"
+                              >
+                                <Check className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={cancelEdit}
+                                aria-label="Cancel edit"
+                                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            </td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="py-3 pr-4 font-medium text-slate-900 dark:text-slate-100">
+                              {entry.item_name}
+                              <div className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                                {entry.founder_name}
+                              </div>
+                            </td>
+                            <td className="py-3 pr-4">
+                              <span
+                                className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                  entry.entry_type === 'sale'
+                                    ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
+                                    : 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'
+                                }`}
+                              >
+                                {entry.entry_type === 'sale'
+                                  ? t.ledger.table.sale
+                                  : t.ledger.table.expense}
+                              </span>
+                            </td>
+                            <td className="py-3 pr-4 text-right text-slate-700 dark:text-slate-300">
+                              {entry.quantity}
+                            </td>
+                            <td className="py-3 pr-4 text-right text-slate-700 dark:text-slate-300">
+                              {formatINR(entry.unit_price_inr)}
+                            </td>
+                            <td className="py-3 pr-4 text-right font-semibold text-slate-900 dark:text-white">
+                              {formatINR(entry.total_inr)}
+                            </td>
+                            <td className="py-3 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => startEdit(entry)}
+                                aria-label={`Edit ${entry.item_name}`}
+                                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 mr-1 transition-colors"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDelete(entry.id)}
+                                aria-label={`${t.ledger.table.action} ${entry.item_name}`}
+                                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/60 transition-colors"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </td>
+                          </>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
     </div>

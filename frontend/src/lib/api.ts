@@ -12,8 +12,31 @@ import type {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, init);
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+  timeoutMs = 45000
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error(
+        `Request timed out after ${Math.round(timeoutMs / 1000)}s. Please try again.`
+      );
+    }
+    throw new Error(
+      'Cannot reach the backend API. Make sure the server is running and try again.'
+    );
+  } finally {
+    window.clearTimeout(timer);
+  }
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
     try {
@@ -30,7 +53,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export function fetchHealth(): Promise<HealthResponse> {
-  return request<HealthResponse>('/api/health');
+  return request<HealthResponse>('/api/health', undefined, 10000);
 }
 
 export function runStressTest(payload: {
@@ -72,7 +95,7 @@ export function generateLoanPitch(payload: {
 }
 
 export function fetchLedger(): Promise<LedgerListResponse> {
-  return request<LedgerListResponse>('/api/ledger');
+  return request<LedgerListResponse>('/api/ledger', undefined, 15000);
 }
 
 export function uploadReceiptOCR(
@@ -90,10 +113,56 @@ export function uploadReceiptOCR(
   });
 }
 
+export function createLedgerEntry(payload: {
+  founder_name: string;
+  language_pref: Language;
+  item_name: string;
+  entry_type: 'sale' | 'expense';
+  quantity: number;
+  unit_price_inr: number;
+}): Promise<LedgerListResponse> {
+  return request<LedgerListResponse>('/api/ledger/entries', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }, 15000);
+}
+
+export function updateLedgerEntry(
+  id: number,
+  payload: {
+    item_name?: string;
+    entry_type?: 'sale' | 'expense';
+    quantity?: number;
+    unit_price_inr?: number;
+  }
+): Promise<LedgerListResponse> {
+  return request<LedgerListResponse>(`/api/ledger/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }, 15000);
+}
+
+export function seedLedgerDemo(): Promise<LedgerListResponse> {
+  return request<LedgerListResponse>('/api/ledger/seed', {
+    method: 'POST',
+  }, 15000);
+}
+
 export function deleteLedgerEntry(id: number): Promise<LedgerListResponse & { deleted_id: number }> {
   return request<LedgerListResponse & { deleted_id: number }>(`/api/ledger/${id}`, {
     method: 'DELETE',
-  });
+  }, 15000);
+}
+
+export function isSafeHttpsUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
 export function formatINR(amount: number): string {

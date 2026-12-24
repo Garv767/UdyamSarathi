@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -22,16 +22,28 @@ load_dotenv(BASE_DIR / ".env")
 
 from calculator import UnitEconomicsInput, evaluate_business_viability
 from middleware.pii import PIIRedactionMiddleware, merge_counts, redact_nested, redact_pii
+from middleware.security import (
+    RateLimitMiddleware,
+    SecurityHeadersMiddleware,
+    sanitize_text,
+    verify_admin_token,
+)
 from services.db import (
     compute_ledger_summary,
+    delete_all_ledger_entries,
     delete_ledger_entry,
     get_db_mode,
     get_scheme_count,
     insert_ledger_entries,
     list_ledger_entries,
+    seed_demo_ledger_if_empty,
+    update_ledger_entry,
 )
 from services.llm import (
     LLMNotConfiguredError,
+    _demo_advisor_explanation,
+    _demo_loan_pitch,
+    classify_llm_error,
     extract_ledger_from_image,
     extract_unit_economics,
     generate_advisor_explanation,
@@ -48,6 +60,11 @@ logger = logging.getLogger(__name__)
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 MAX_IMAGE_BYTES = 4 * 1024 * 1024  # < 4 MB (keeps multipart payload under Vercel's 4.5 MB cap)
 
+IS_PROD = (
+    os.getenv("ENV", "").strip().lower() == "production"
+    or bool(os.getenv("VERCEL", "").strip())
+)
+
 app = FastAPI(
     title="UdyamSarathi API",
     description=(
@@ -55,6 +72,9 @@ app = FastAPI(
         "micro-entrepreneurs (GHCI 27 Hackathon)."
     ),
     version="1.0.0",
+    docs_url=None if IS_PROD else "/docs",
+    redoc_url=None if IS_PROD else "/redoc",
+    openapi_url=None if IS_PROD else "/openapi.json",
 )
 
 raw_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173")
@@ -62,13 +82,16 @@ allowed_origins = [origin.strip() for origin in raw_origins.split(",") if origin
 if not allowed_origins:
     allowed_origins = ["http://localhost:5173"]
 
+allow_wildcard = "*" in allowed_origins
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=not allow_wildcard,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-Admin-Key"],
 )
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RateLimitMiddleware)
 app.add_middleware(PIIRedactionMiddleware)
 
 
@@ -95,6 +118,22 @@ class LoanPitchRequest(BaseModel):
     language: Literal["hi", "ta"] = "hi"
     financials: dict[str, Any]
     recommended_schemes: list[str] = Field(default_factory=list)
+
+
+class LedgerEntryCreate(BaseModel):
+    founder_name: str = Field(default="Founder", min_length=1, max_length=120)
+    language_pref: Literal["hi", "ta", "en"] = "hi"
+    item_name: str = Field(min_length=1, max_length=200)
+    entry_type: Literal["sale", "expense"] = "expense"
+    quantity: float = Field(default=1.0, gt=0, le=1_000_000)
+    unit_price_inr: float = Field(ge=0, le=100_000_000)
+
+
+class LedgerEntryUpdate(BaseModel):
+    item_name: str | None = Field(default=None, min_length=1, max_length=200)
+    entry_type: Literal["sale", "expense"] | None = None
+    quantity: float | None = Field(default=None, gt=0, le=1_000_000)
+    unit_price_inr: float | None = Field(default=None, ge=0, le=100_000_000)
 
 
 # ---------------------------------------------------------------------------
@@ -126,7 +165,9 @@ def health_check() -> dict[str, Any]:
 @app.post("/api/advisor/stress-test")
 def advisor_stress_test(payload: StressTestRequest) -> dict[str, Any]:
     """Extract business parameters, run deterministic Python math, and explain."""
-    clean_message, pii_counts = redact_pii(payload.message)
+    clean_message, pii_counts = redact_pii(sanitize_text(payload.message, 4000))
+    if not clean_message:
+        raise HTTPException(status_code=422, detail="Please enter a valid business idea.")
     clean_overrides, override_counts = (
         redact_nested(payload.overrides) if payload.overrides else ({}, {"aadhaar": 0, "pan": 0, "phone": 0})
     )
@@ -140,7 +181,10 @@ def advisor_stress_test(payload: StressTestRequest) -> dict[str, Any]:
         raise _handle_llm_error(exc) from exc
     except Exception as exc:
         logger.exception("Parameter extraction failed")
-        raise HTTPException(status_code=502, detail=f"LLM extraction error: {exc}") from exc
+        raise HTTPException(
+            status_code=502,
+            detail=f"Advisor AI unavailable ({classify_llm_error(exc)}). Please try again in a moment.",
+        ) from exc
 
     # Apply any explicit user overrides safely via Pydantic validation
     merged_dict = extracted_inputs.model_dump()
@@ -169,8 +213,8 @@ def advisor_stress_test(payload: StressTestRequest) -> dict[str, Any]:
     except LLMNotConfiguredError as exc:
         raise _handle_llm_error(exc) from exc
     except Exception as exc:
-        logger.exception("Advisor explanation failed")
-        raise HTTPException(status_code=502, detail=f"LLM explanation error: {exc}") from exc
+        logger.warning("Advisor explanation failed (%s); returning verified template.", exc)
+        advice_text = _demo_advisor_explanation(payload.language, financials)
 
     return {
         "extracted_inputs": final_inputs.model_dump(),
@@ -185,7 +229,9 @@ def advisor_stress_test(payload: StressTestRequest) -> dict[str, Any]:
 @app.post("/api/schemes/match")
 def match_schemes(payload: SchemeMatchRequest) -> dict[str, Any]:
     """Retrieve matching MSME schemes and generate a grounded response."""
-    clean_query, pii_counts = redact_pii(payload.query)
+    clean_query, pii_counts = redact_pii(sanitize_text(payload.query, 1500))
+    if not clean_query:
+        raise HTTPException(status_code=422, detail="Please enter a search query.")
     schemes, retrieval_mode = retrieve_schemes(clean_query, top_k=payload.top_k)
 
     # Always build a deduplicated document checklist as baseline
@@ -238,8 +284,10 @@ def _build_catalog_summary(schemes: list[dict[str, Any]], language: str) -> str:
 @app.post("/api/pitch/generate")
 def pitch_generate(payload: LoanPitchRequest) -> dict[str, Any]:
     """Generate a bilingual, bank-ready loan pitch echoing deterministic numbers."""
-    clean_name, name_pii = redact_pii(payload.founder_name)
-    clean_summary, summary_pii = redact_pii(payload.business_summary)
+    clean_name, name_pii = redact_pii(sanitize_text(payload.founder_name, 120))
+    clean_summary, summary_pii = redact_pii(sanitize_text(payload.business_summary, 4000))
+    if not clean_name or not clean_summary:
+        raise HTTPException(status_code=422, detail="Founder name and business summary are required.")
     clean_financials, fin_pii = redact_nested(payload.financials)
     total_pii = merge_counts(name_pii, summary_pii, fin_pii)
 
@@ -254,8 +302,14 @@ def pitch_generate(payload: LoanPitchRequest) -> dict[str, Any]:
     except LLMNotConfiguredError as exc:
         raise _handle_llm_error(exc) from exc
     except Exception as exc:
-        logger.exception("Loan pitch generation failed")
-        raise HTTPException(status_code=502, detail=f"LLM pitch error: {exc}") from exc
+        logger.warning("Loan pitch LLM failed (%s); returning deterministic bilingual report.", exc)
+        result = _demo_loan_pitch(
+            founder_name=clean_name,
+            business_summary=clean_summary,
+            language=payload.language,
+            financials=clean_financials,
+            recommended_schemes=payload.recommended_schemes,
+        )
 
     return {
         "regional_language": payload.language,
@@ -291,7 +345,9 @@ async def ledger_ocr(
             detail="Image must be smaller than 4 MB. Please upload a smaller photo.",
         )
 
-    clean_founder, founder_pii = redact_pii(founder_name.strip() or "Founder")
+    clean_founder, founder_pii = redact_pii(
+        sanitize_text(founder_name, 120) or "Founder"
+    )
 
     try:
         ocr_result = extract_ledger_from_image(
@@ -303,14 +359,21 @@ async def ledger_ocr(
         raise _handle_llm_error(exc) from exc
     except Exception as exc:
         logger.exception("Ledger OCR extraction failed")
-        raise HTTPException(status_code=502, detail=f"OCR error: {exc}") from exc
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not read the receipt image ({classify_llm_error(exc)}). Try a brighter photo or add items manually.",
+        ) from exc
 
-    clean_raw_text, raw_pii = redact_pii(ocr_result.get("raw_text", ""))
+    clean_raw_text, raw_pii = redact_pii(
+        sanitize_text(ocr_result.get("raw_text", ""), 4000)
+    )
     total_pii = merge_counts(founder_pii, raw_pii)
 
     to_insert: list[dict[str, Any]] = []
     for item in ocr_result.get("items", []):
-        clean_item_name, item_pii = redact_pii(str(item.get("item_name", "Item")))
+        clean_item_name, item_pii = redact_pii(
+            sanitize_text(str(item.get("item_name", "Item")), 200) or "Item"
+        )
         total_pii = merge_counts(total_pii, item_pii)
         qty = float(item.get("quantity", 1.0) or 1.0)
         unit_price = float(item.get("unit_price_inr", 0.0) or 0.0)
@@ -356,6 +419,80 @@ def get_ledger() -> dict[str, Any]:
     }
 
 
+@app.post("/api/ledger/entries")
+def create_ledger_entry(payload: LedgerEntryCreate) -> dict[str, Any]:
+    """Create a manual ledger entry with PII masking and input sanitization."""
+    clean_founder, founder_pii = redact_pii(sanitize_text(payload.founder_name, 120) or "Founder")
+    clean_item, item_pii = redact_pii(sanitize_text(payload.item_name, 200))
+    if not clean_item:
+        raise HTTPException(status_code=422, detail="Item name cannot be empty.")
+    total_inr = round(payload.quantity * payload.unit_price_inr, 2)
+    saved = insert_ledger_entries(
+        [
+            {
+                "founder_name": clean_founder,
+                "language_pref": payload.language_pref,
+                "item_name": clean_item,
+                "entry_type": payload.entry_type,
+                "quantity": payload.quantity,
+                "unit_price_inr": payload.unit_price_inr,
+                "total_inr": total_inr,
+                "raw_ocr_text": "Manual entry",
+            }
+        ]
+    )
+    entries = list_ledger_entries()
+    return {
+        "added_entry": saved[0] if saved else None,
+        "entries": entries,
+        "summary": compute_ledger_summary(entries),
+        "pii_redacted_counts": merge_counts(founder_pii, item_pii),
+        "db_mode": get_db_mode(),
+    }
+
+
+@app.post("/api/ledger/seed")
+def seed_ledger_demo() -> dict[str, Any]:
+    """Idempotently seed 2 realistic starter entries when the ledger is empty."""
+    entries = seed_demo_ledger_if_empty()
+    return {
+        "entries": entries,
+        "summary": compute_ledger_summary(entries),
+        "db_mode": get_db_mode(),
+    }
+
+
+@app.patch("/api/ledger/{entry_id}")
+def edit_ledger_entry(entry_id: int, payload: LedgerEntryUpdate) -> dict[str, Any]:
+    """Inline-edit a ledger entry (e.g., fix a misread OCR line item) and recompute totals."""
+    updates: dict[str, Any] = {}
+    pii_total = {"aadhaar": 0, "pan": 0, "phone": 0}
+    if payload.item_name is not None:
+        clean_name, name_pii = redact_pii(sanitize_text(payload.item_name, 200))
+        if not clean_name:
+            raise HTTPException(status_code=422, detail="Item name cannot be empty.")
+        updates["item_name"] = clean_name
+        pii_total = merge_counts(pii_total, name_pii)
+    if payload.entry_type is not None:
+        updates["entry_type"] = payload.entry_type
+    if payload.quantity is not None:
+        updates["quantity"] = payload.quantity
+    if payload.unit_price_inr is not None:
+        updates["unit_price_inr"] = payload.unit_price_inr
+
+    updated = update_ledger_entry(entry_id, updates)
+    if updated is None:
+        raise HTTPException(status_code=404, detail=f"Ledger entry {entry_id} not found.")
+    entries = list_ledger_entries()
+    return {
+        "updated_entry": updated,
+        "entries": entries,
+        "summary": compute_ledger_summary(entries),
+        "pii_redacted_counts": pii_total,
+        "db_mode": get_db_mode(),
+    }
+
+
 @app.delete("/api/ledger/{entry_id}")
 def remove_ledger_entry(entry_id: int) -> dict[str, Any]:
     """Delete a single ledger entry and return updated summary totals."""
@@ -367,5 +504,20 @@ def remove_ledger_entry(entry_id: int) -> dict[str, Any]:
         "deleted_id": entry_id,
         "entries": entries,
         "summary": compute_ledger_summary(entries),
+        "db_mode": get_db_mode(),
+    }
+
+
+@app.delete("/api/admin/ledger/reset")
+def admin_reset_ledger(x_admin_key: str | None = Header(default=None)) -> dict[str, Any]:
+    """Protected admin endpoint requiring ``X-Admin-Key`` matching ``ADMIN_API_KEY``."""
+    ok, status_code, message = verify_admin_token(x_admin_key)
+    if not ok:
+        raise HTTPException(status_code=status_code, detail=message)
+    removed = delete_all_ledger_entries()
+    return {
+        "deleted_count": removed,
+        "entries": [],
+        "summary": compute_ledger_summary([]),
         "db_mode": get_db_mode(),
     }

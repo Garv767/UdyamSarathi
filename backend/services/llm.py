@@ -100,15 +100,94 @@ def is_llm_configured() -> bool:
     return key.lower() not in PLACEHOLDER_KEYS
 
 
+_client_cache: dict[tuple[str, int], Any] = {}
+
+
+def _get_timeout_ms() -> int:
+    raw = os.getenv("GEMINI_TIMEOUT_MS", "12000").strip()
+    try:
+        return max(3000, min(int(raw), 25000))
+    except ValueError:
+        return 12000
+
+
 def _get_client():
     if not is_llm_configured():
         raise LLMNotConfiguredError(
             "GEMINI_API_KEY is not configured. Add a valid key to backend/.env "
             "(or set DEMO_MODE=true for offline demo previews) and restart the server."
         )
-    from google import genai
+    api_key = get_api_key()
+    timeout_ms = _get_timeout_ms()
+    cache_key = (api_key, timeout_ms)
+    cached = _client_cache.get(cache_key)
+    if cached is not None:
+        return cached
 
-    return genai.Client(api_key=get_api_key())
+    from google import genai
+    from google.genai import types
+
+    # Keep attempts=1 so Vercel's 60s serverless limit is never blown by SDK retry loops.
+    client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(
+            timeout=timeout_ms,
+            retry_options=types.HttpRetryOptions(
+                attempts=1,
+            ),
+        ),
+    )
+    _client_cache[cache_key] = client
+    return client
+
+
+def classify_llm_error(exc: Exception) -> str:
+    """Return a safe, short error code without leaking secrets or stack traces."""
+    msg = str(exc).lower()
+    if "api_key" in msg or "api key" in msg or "unauthenticated" in msg or "401" in msg:
+        return "API_KEY_INVALID"
+    if "not found" in msg or "404" in msg:
+        return f"MODEL_NOT_FOUND ({get_model_name()})"
+    if "quota" in msg or "resource_exhausted" in msg or "429" in msg:
+        return "QUOTA_EXCEEDED"
+    if "timeout" in msg or "timed out" in msg or "deadline" in msg:
+        return "TIMEOUT"
+    if "permission" in msg or "403" in msg:
+        return "PERMISSION_DENIED"
+    return type(exc).__name__
+
+
+def _generate_content_fast(client: Any, contents: Any, **config_kwargs: Any) -> Any:
+    """Call ``generate_content`` with minimal thinking latency when supported."""
+    from google.genai import types
+
+    model = get_model_name()
+    fast_kwargs = dict(config_kwargs)
+    if hasattr(types, "ThinkingConfig") and hasattr(types, "ThinkingLevel"):
+        fast_kwargs["thinking_config"] = types.ThinkingConfig(
+            thinking_level=types.ThinkingLevel.MINIMAL
+        )
+    try:
+        return client.models.generate_content(
+            model=model,
+            contents=contents,
+            config=types.GenerateContentConfig(**fast_kwargs),
+        )
+    except Exception as exc:
+        err_text = str(exc).lower()
+        if "thinking" in err_text and "thinking_config" in fast_kwargs:
+            # Model doesn't support thinking_level (e.g., older Gemini 2.0 model)
+            fallback_kwargs = {
+                k: v for k, v in config_kwargs.items() if k != "thinking_config"
+            }
+            return client.models.generate_content(
+                model=model,
+                contents=contents,
+                config=types.GenerateContentConfig(**fallback_kwargs)
+                if fallback_kwargs
+                else None,
+            )
+        raise
 
 
 def _parse_structured_response(response: Any, schema_cls: type[BaseModel]) -> BaseModel:
@@ -120,7 +199,32 @@ def _parse_structured_response(response: Any, schema_cls: type[BaseModel]) -> Ba
     if text.startswith("```"):
         text = re.sub(r"^```(?:json)?\s*", "", text)
         text = re.sub(r"\s*```$", "", text)
-    return schema_cls.model_validate(json.loads(text))
+    try:
+        return schema_cls.model_validate(json.loads(text))
+    except json.JSONDecodeError:
+        match = re.search(r"\{.*\}", text, re.DOTALL)
+        if match:
+            return schema_cls.model_validate(json.loads(match.group(0)))
+        raise
+
+
+def embed_texts(texts: list[str]) -> list[list[float]]:
+    """Batch-embed multiple texts in a single API call with explicit dimensionality."""
+    if not texts:
+        return []
+    from google.genai import types
+
+    client = _get_client()
+    dims = get_embedding_dimensions()
+    response = client.models.embed_content(
+        model=get_embedding_model(),
+        contents=texts,
+        config=types.EmbedContentConfig(output_dimensionality=dims),
+    )
+    embeddings = getattr(response, "embeddings", None)
+    if embeddings and len(embeddings) == len(texts):
+        return [[float(x) for x in emb.values] for emb in embeddings]
+    raise RuntimeError("Batch embedding response did not match input count.")
 
 
 def embed_text(text: str) -> list[float]:
@@ -222,8 +326,6 @@ def extract_unit_economics(
             "GEMINI_API_KEY is not configured. Add it to backend/.env or set DEMO_MODE=true."
         )
 
-    from google.genai import types
-
     client = _get_client()
     prompt = (
         "You are an Indian MSME financial analyst extracting structured inputs from a "
@@ -238,14 +340,12 @@ def extract_unit_economics(
         "- Village/town/rural => area_type='rural'; metro/city/urban => area_type='urban'.\n"
         f"\nFounder message:\n{message}"
     )
-    response = client.models.generate_content(
-        model=get_model_name(),
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=UnitEconomicsExtraction,
-            temperature=0.1,
-        ),
+    response = _generate_content_fast(
+        client,
+        prompt,
+        response_mime_type="application/json",
+        response_schema=UnitEconomicsExtraction,
+        temperature=0.1,
     )
     extracted = _parse_structured_response(response, UnitEconomicsExtraction)
     assumptions = list(extracted.assumptions)
@@ -332,8 +432,13 @@ def generate_advisor_explanation(
         f"Inputs: {json.dumps(inputs, ensure_ascii=False)}\n"
         f"VERIFIED_FINANCIALS: {json.dumps(financials, ensure_ascii=False)}"
     )
-    response = client.models.generate_content(model=get_model_name(), contents=prompt)
-    return (response.text or "").strip()
+    response = _generate_content_fast(
+        client,
+        prompt,
+        temperature=0.2,
+    )
+    text = (response.text or "").strip()
+    return text or _demo_advisor_explanation(language, financials)
 
 
 def _demo_scheme_guidance(
@@ -385,8 +490,6 @@ def generate_grounded_scheme_answer(
             "GEMINI_API_KEY is not configured. Add it to backend/.env or set DEMO_MODE=true."
         )
 
-    from google.genai import types
-
     client = _get_client()
     compact_schemes = [
         {
@@ -410,14 +513,12 @@ def generate_grounded_scheme_answer(
         f"Query: {query}\n"
         f"VERIFIED_SCHEMES: {json.dumps(compact_schemes, ensure_ascii=False)}"
     )
-    response = client.models.generate_content(
-        model=get_model_name(),
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=SchemeGuidanceResult,
-            temperature=0.1,
-        ),
+    response = _generate_content_fast(
+        client,
+        prompt,
+        response_mime_type="application/json",
+        response_schema=SchemeGuidanceResult,
+        temperature=0.1,
     )
     parsed = _parse_structured_response(response, SchemeGuidanceResult)
     return parsed.grounded_answer, parsed.checklist
@@ -517,8 +618,6 @@ def generate_loan_pitch(
             "GEMINI_API_KEY is not configured. Add it to backend/.env or set DEMO_MODE=true."
         )
 
-    from google.genai import types
-
     client = _get_client()
     prompt = (
         "You are an Indian MSME bank loan counselor creating a crisp, bank-ready project summary "
@@ -536,14 +635,12 @@ def generate_loan_pitch(
         f"Recommended Schemes: {json.dumps(recommended_schemes, ensure_ascii=False)}\n"
         f"VERIFIED_FINANCIALS: {json.dumps(financials, ensure_ascii=False)}"
     )
-    response = client.models.generate_content(
-        model=get_model_name(),
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=LoanPitchResult,
-            temperature=0.2,
-        ),
+    response = _generate_content_fast(
+        client,
+        prompt,
+        response_mime_type="application/json",
+        response_schema=LoanPitchResult,
+        temperature=0.2,
     )
     parsed = _parse_structured_response(response, LoanPitchResult)
     return {
@@ -596,17 +693,15 @@ def extract_ledger_from_image(
         "customer payment/income, 'expense' if purchase/supplier bill/raw material cost). "
         "If ambiguous, classify purchase receipts as 'expense'."
     )
-    response = client.models.generate_content(
-        model=get_model_name(),
-        contents=[
+    response = _generate_content_fast(
+        client,
+        [
             types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
             prompt,
         ],
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=LedgerOCRResult,
-            temperature=0.1,
-        ),
+        response_mime_type="application/json",
+        response_schema=LedgerOCRResult,
+        temperature=0.1,
     )
     parsed = _parse_structured_response(response, LedgerOCRResult)
     return {

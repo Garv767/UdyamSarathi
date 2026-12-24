@@ -236,3 +236,83 @@ def test_gemini_response_schemas_compatible_with_google_genai():
         )
         converted = _transformers.t_schema(None, schema_cls)
         assert converted is not None
+
+
+def test_security_headers_sanitization_and_password_hashing(client: TestClient):
+    resp = client.get("/api/health")
+    assert resp.status_code == 200
+    assert resp.headers.get("X-Content-Type-Options") == "nosniff"
+    assert resp.headers.get("X-Frame-Options") == "DENY"
+    assert resp.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+    assert resp.headers.get("Cache-Control") == "no-store"
+    assert "Strict-Transport-Security" in resp.headers
+
+    from middleware.security import hash_password, sanitize_text, verify_password
+
+    cleaned = sanitize_text("<script>alert(1)</script><b>Papad ₹120</b>\x00")
+    assert "<script>" not in cleaned
+    assert "alert(1)" not in cleaned
+    assert "Papad ₹120" in cleaned
+
+    hashed = hash_password("StrongPass!2026")
+    assert hashed.startswith("scrypt$")
+    assert verify_password("StrongPass!2026", hashed) is True
+    assert verify_password("wrong", hashed) is False
+
+
+def test_ledger_seed_create_edit_and_admin_reset(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    # Idempotent starter seed
+    seed_resp = client.post("/api/ledger/seed")
+    assert seed_resp.status_code == 200
+    assert seed_resp.json()["summary"]["entry_count"] == 2
+    # Calling seed again does not duplicate
+    seed_again = client.post("/api/ledger/seed")
+    assert seed_again.json()["summary"]["entry_count"] == 2
+
+    # Create manual entry with HTML tag & PII
+    create_resp = client.post(
+        "/api/ledger/entries",
+        json={
+            "founder_name": "Meena",
+            "language_pref": "hi",
+            "item_name": "<b>Oil Tin</b> 9876543210",
+            "entry_type": "expense",
+            "quantity": 2,
+            "unit_price_inr": 500,
+        },
+    )
+    assert create_resp.status_code == 200
+    added = create_resp.json()["added_entry"]
+    assert "<b>" not in added["item_name"]
+    assert "[REDACTED_PHONE]" in added["item_name"]
+    assert added["total_inr"] == 1000.0
+
+    # Inline edit entry and confirm totals recompute
+    patch_resp = client.patch(
+        f"/api/ledger/{added['id']}",
+        json={"quantity": 3, "unit_price_inr": 400},
+    )
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["updated_entry"]["total_inr"] == 1200.0
+
+    # Admin reset fails closed when ADMIN_API_KEY is unset
+    monkeypatch.delenv("ADMIN_API_KEY", raising=False)
+    assert client.delete("/api/admin/ledger/reset").status_code == 503
+
+    # Fails with 403 on wrong key
+    monkeypatch.setenv("ADMIN_API_KEY", "super-secret-admin-token")
+    assert (
+        client.delete(
+            "/api/admin/ledger/reset", headers={"X-Admin-Key": "wrong"}
+        ).status_code
+        == 403
+    )
+
+    # Succeeds on matching key
+    ok_resp = client.delete(
+        "/api/admin/ledger/reset", headers={"X-Admin-Key": "super-secret-admin-token"}
+    )
+    assert ok_resp.status_code == 200
+    assert ok_resp.json()["summary"]["entry_count"] == 0
