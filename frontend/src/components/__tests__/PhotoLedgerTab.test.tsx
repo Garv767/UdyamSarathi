@@ -19,7 +19,7 @@ describe('PhotoLedgerTab', () => {
     window.localStorage.clear();
   });
 
-  it('triggers one-time seed when ledger is initially empty', async () => {
+  it('triggers one-time seed when ledger is initially empty and skips on second visit', async () => {
     const seededEntries = [
       {
         id: 1,
@@ -56,15 +56,22 @@ describe('PhotoLedgerTab', () => {
       db_mode: 'fallback',
     });
 
-    render(<PhotoLedgerTab language="en" />);
+    const { unmount } = render(<PhotoLedgerTab language="en" />);
 
     await waitFor(() => {
       expect(api.seedLedgerDemo).toHaveBeenCalledTimes(1);
     });
     expect(screen.getAllByText('Handmade Papad Packs').length).toBeGreaterThan(0);
+
+    // Remounting after user deleted everything must NOT re-seed zombie rows
+    unmount();
+    vi.mocked(api.seedLedgerDemo).mockClear();
+    render(<PhotoLedgerTab language="en" />);
+    await waitFor(() => expect(api.fetchLedger).toHaveBeenCalledTimes(2));
+    expect(api.seedLedgerDemo).not.toHaveBeenCalled();
   });
 
-  it('adds a manual entry and updates displayed summary', async () => {
+  it('opens the unified localized manual entry form and saves a new entry', async () => {
     vi.mocked(api.fetchLedger).mockResolvedValue({
       entries: [
         {
@@ -116,16 +123,21 @@ describe('PhotoLedgerTab', () => {
     await waitFor(() => expect(api.fetchLedger).toHaveBeenCalled());
     expect(api.seedLedgerDemo).not.toHaveBeenCalled();
 
-    fireEvent.change(screen.getByLabelText('Manual item name'), {
+    fireEvent.click(screen.getByRole('button', { name: /add manual entry/i }));
+
+    fireEvent.change(screen.getByLabelText('Item'), {
       target: { value: 'Blouse Stitching' },
     });
-    fireEvent.change(screen.getByLabelText('Manual quantity'), {
+    fireEvent.change(screen.getByLabelText('Type'), {
+      target: { value: 'sale' },
+    });
+    fireEvent.change(screen.getByLabelText('Qty'), {
       target: { value: '4' },
     });
-    fireEvent.change(screen.getByLabelText('Manual unit price'), {
+    fireEvent.change(screen.getByLabelText('Unit Price'), {
       target: { value: '250' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /^add$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save entry/i }));
 
     await waitFor(() => {
       expect(api.createLedgerEntry).toHaveBeenCalledWith(
