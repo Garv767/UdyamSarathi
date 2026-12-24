@@ -117,6 +117,13 @@ export interface UIStrings {
     scanBtn: string;
     scanning: string;
     exportCsvBtn: string;
+    manualAddToggle: string;
+    manualAddTitle: string;
+    manualItemPlaceholder: string;
+    manualSaveBtn: string;
+    manualSavingBtn: string;
+    manualInvalidError: string;
+    manualAddedMsg: string;
     revenue: string;
     expenses: string;
     netProfit: string;
@@ -255,6 +262,13 @@ export const COPY: Record<Language, UIStrings> = {
       scanBtn: 'Read Bill & Save Entries',
       scanning: 'Scanning bill with Vision AI...',
       exportCsvBtn: 'Export CSV',
+      manualAddToggle: 'Add Manual Entry',
+      manualAddTitle: 'Add Sale or Expense Manually',
+      manualItemPlaceholder: 'e.g., Besan 10 kg or Papad Sale',
+      manualSaveBtn: 'Save Entry',
+      manualSavingBtn: 'Saving...',
+      manualInvalidError: 'Enter an item name, quantity > 0, and unit price ≥ 0.',
+      manualAddedMsg: 'Manual entry saved and daily totals updated.',
       revenue: 'Total Sales',
       expenses: 'Total Expenses',
       netProfit: 'Net Profit',
@@ -392,6 +406,13 @@ export const COPY: Record<Language, UIStrings> = {
       scanBtn: 'पर्ची पढ़ें और सेव करें',
       scanning: 'AI से पर्ची पढ़ी जा रही है...',
       exportCsvBtn: 'CSV डाउनलोड',
+      manualAddToggle: 'हाथ से प्रविष्टि जोड़ें',
+      manualAddTitle: 'बिक्री या खर्च हाथ से जोड़ें',
+      manualItemPlaceholder: 'जैसे: बेसन 10 किलो या पापड़ बिक्री',
+      manualSaveBtn: 'प्रविष्टि सेव करें',
+      manualSavingBtn: 'सेव हो रहा है...',
+      manualInvalidError: 'सामान का नाम, 0 से अधिक मात्रा और 0 या अधिक दर दर्ज करें।',
+      manualAddedMsg: 'नई प्रविष्टि सेव हो गई और कुल हिसाब अपडेट हो गया।',
       revenue: 'कुल बिक्री',
       expenses: 'कुल खर्च',
       netProfit: 'शुद्ध लाभ',
@@ -529,6 +550,13 @@ export const COPY: Record<Language, UIStrings> = {
       scanBtn: 'ரசீதைப் படித்து சேமி',
       scanning: 'AI மூலம் ரசீது படிக்கப்படுகிறது...',
       exportCsvBtn: 'CSV பதிவிறக்கம்',
+      manualAddToggle: 'கையால் பதிவு சேர்',
+      manualAddTitle: 'விற்பனை அல்லது செலவைக் கையால் சேர்க்கவும்',
+      manualItemPlaceholder: 'எ.கா: கடலை மாவு 10 கிலோ அல்லது அப்பளம் விற்பனை',
+      manualSaveBtn: 'பதிவைச் சேமி',
+      manualSavingBtn: 'சேமிக்கிறது...',
+      manualInvalidError: 'பொருளின் பெயர், 0-க்கு மேல் அளவு மற்றும் 0 அல்லது அதற்கு மேல் விலை உள்ளிடவும்.',
+      manualAddedMsg: 'பதிவு சேமிக்கப்பட்டு தினசரி கணக்கு புதுப்பிக்கப்பட்டது.',
       revenue: 'மொத்த விற்பனை',
       expenses: 'மொத்த செலவு',
       netProfit: 'நிகர லாபம்',

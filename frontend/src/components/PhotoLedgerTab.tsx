@@ -6,6 +6,7 @@ import {
   Download,
   Loader2,
   Pencil,
+  Plus,
   ReceiptText,
   Trash2,
   TrendingDown,
@@ -14,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  createLedgerEntry,
   deleteLedgerEntry,
   fetchLedger,
   formatINR,
@@ -40,12 +42,39 @@ const EMPTY_SUMMARY: LedgerSummary = {
   entry_count: 0,
 };
 
+const LEDGER_DEMO_SEEDED_KEY = 'udyamsarathi_ledger_demo_seeded_v1';
+
+function hasSeededDemoFlag(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(LEDGER_DEMO_SEEDED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markDemoSeeded(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LEDGER_DEMO_SEEDED_KEY, '1');
+  } catch {
+    // Ignore storage quota / private-mode errors
+  }
+}
+
 interface EditDraft {
   item_name: string;
   entry_type: 'sale' | 'expense';
   quantity: string;
   unit_price_inr: string;
 }
+
+const EMPTY_MANUAL_DRAFT: EditDraft = {
+  item_name: '',
+  entry_type: 'expense',
+  quantity: '1',
+  unit_price_inr: '',
+};
 
 export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
   const t = COPY[language];
@@ -71,14 +100,21 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
+  const [showManualForm, setShowManualForm] = useState(false);
+  const [manualDraft, setManualDraft] = useState<EditDraft>(EMPTY_MANUAL_DRAFT);
+  const [savingManual, setSavingManual] = useState(false);
+
   useEffect(() => {
     let active = true;
     setLoadingList(true);
     fetchLedger()
       .then(async (res) => {
         if (!active) return;
-        if (res.entries.length === 0) {
-          // Pre-seed 2 realistic entries so the dashboard looks alive immediately
+        if (res.entries.length > 0) {
+          markDemoSeeded();
+        } else if (!hasSeededDemoFlag()) {
+          // Pre-seed 2 realistic entries only once on first visit so empty deletes stay empty
+          markDemoSeeded();
           try {
             const seeded = await seedLedgerDemo();
             if (!active) return;
@@ -164,6 +200,7 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
     setSuccessMsg(null);
     try {
       const res = await uploadReceiptOCR(selectedFile, founderName, language);
+      markDemoSeeded();
       setEntries(res.entries);
       setSummary(res.summary);
       setLastRawText(res.raw_text);
@@ -234,11 +271,51 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
     setSuccessMsg(null);
     try {
       const res = await deleteLedgerEntry(id);
+      markDemoSeeded();
       setEntries(res.entries);
       setSummary(res.summary);
       setSuccessMsg('Entry removed and totals updated.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Delete failed');
+    }
+  };
+
+  const handleCreateManual = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const qty = Number(manualDraft.quantity);
+    const price = Number(manualDraft.unit_price_inr);
+    if (
+      !manualDraft.item_name.trim() ||
+      !Number.isFinite(qty) ||
+      qty <= 0 ||
+      !Number.isFinite(price) ||
+      price < 0
+    ) {
+      setError(t.ledger.manualInvalidError);
+      return;
+    }
+    setSavingManual(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const res = await createLedgerEntry({
+        founder_name: founderName.trim() || 'Founder',
+        language_pref: language,
+        item_name: manualDraft.item_name.trim(),
+        entry_type: manualDraft.entry_type,
+        quantity: qty,
+        unit_price_inr: price,
+      });
+      markDemoSeeded();
+      setEntries(res.entries);
+      setSummary(res.summary);
+      setManualDraft(EMPTY_MANUAL_DRAFT);
+      setShowManualForm(false);
+      setSuccessMsg(t.ledger.manualAddedMsg);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add entry');
+    } finally {
+      setSavingManual(false);
     }
   };
 
@@ -435,6 +512,18 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
 
           <button
             type="button"
+            onClick={() => {
+              setShowManualForm((prev) => !prev);
+              setError(null);
+            }}
+            className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-700 dark:border-emerald-500 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 font-semibold px-5 transition-colors"
+          >
+            <Plus className="h-4 w-4" />
+            <span>{t.ledger.manualAddToggle}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleExportCSV}
             disabled={entries.length === 0}
             className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-900 dark:text-slate-100 font-semibold px-5 transition-colors"
@@ -443,6 +532,107 @@ export function PhotoLedgerTab({ language }: PhotoLedgerTabProps) {
             <span>{t.ledger.exportCsvBtn}</span>
           </button>
         </div>
+
+        {showManualForm && (
+          <form
+            onSubmit={(e) => void handleCreateManual(e)}
+            className="rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/30 p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                {t.ledger.manualAddTitle}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowManualForm(false)}
+                aria-label="Close manual entry form"
+                className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <input
+                type="text"
+                value={manualDraft.item_name}
+                onChange={(e) =>
+                  setManualDraft({ ...manualDraft, item_name: e.target.value })
+                }
+                placeholder={t.ledger.manualItemPlaceholder}
+                aria-label={t.ledger.table.item}
+                className="lg:col-span-2 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
+              />
+              <select
+                value={manualDraft.entry_type}
+                onChange={(e) =>
+                  setManualDraft({
+                    ...manualDraft,
+                    entry_type: e.target.value as 'sale' | 'expense',
+                  })
+                }
+                aria-label={t.ledger.table.type}
+                className="min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm font-semibold text-slate-900 dark:text-slate-100"
+              >
+                <option value="expense">{t.ledger.table.expense}</option>
+                <option value="sale">{t.ledger.table.sale}</option>
+              </select>
+              <input
+                type="number"
+                min="0.01"
+                step="any"
+                value={manualDraft.quantity}
+                onChange={(e) =>
+                  setManualDraft({ ...manualDraft, quantity: e.target.value })
+                }
+                placeholder={t.ledger.table.qty}
+                aria-label={t.ledger.table.qty}
+                className="min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
+              />
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={manualDraft.unit_price_inr}
+                onChange={(e) =>
+                  setManualDraft({ ...manualDraft, unit_price_inr: e.target.value })
+                }
+                placeholder={`${t.ledger.table.unitPrice} (₹)`}
+                aria-label={t.ledger.table.unitPrice}
+                className="min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-sm text-slate-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                {t.ledger.table.total}:{' '}
+                <span className="text-sm font-bold text-slate-900 dark:text-white">
+                  {formatINR(
+                    (Number(manualDraft.quantity) || 0) *
+                      (Number(manualDraft.unit_price_inr) || 0)
+                  )}
+                </span>
+              </p>
+              <button
+                type="submit"
+                disabled={savingManual}
+                className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-sm font-semibold px-5 transition-colors"
+              >
+                {savingManual ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>{t.ledger.manualSavingBtn}</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4" />
+                    <span>{t.ledger.manualSaveBtn}</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        )}
 
         {lastRawText && (
           <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3.5 text-xs">
