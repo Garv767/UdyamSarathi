@@ -5,6 +5,31 @@ export interface PIIRedactedCounts {
   aadhaar: number;
   pan: number;
   phone: number;
+  gstin?: number;
+  udyam?: number;
+  card?: number;
+  bank_account?: number;
+  ifsc?: number;
+  upi?: number;
+  email?: number;
+  [key: string]: number | undefined;
+}
+
+export type TelemetryEventType =
+  | 'network_dropout'
+  | 'network_restored'
+  | 'api_error'
+  | 'speech_error'
+  | 'tts_error'
+  | 'react_error_boundary'
+  | 'app_info';
+
+export interface ClientTelemetryPayload {
+  event_type: TelemetryEventType;
+  message: string;
+  scope: string;
+  language: Language;
+  metadata?: Record<string, unknown>;
 }
 
 export interface HealthResponse {
@@ -96,6 +121,7 @@ export interface SchemeRecord {
   documents_required: string[];
   official_portal: string;
   score?: number;
+  score_breakdown?: Record<string, unknown>;
 }
 
 export interface SchemeMatchResponse {

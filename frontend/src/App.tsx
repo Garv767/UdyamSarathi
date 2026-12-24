@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Calculator, FileText, Landmark, Mail, Phone, ReceiptText } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Calculator, FileText, Landmark, Mail, Phone, ReceiptText, RefreshCw, WifiOff } from 'lucide-react';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import { IdeaStressTestTab } from './components/IdeaStressTestTab';
 import { LoanPitchTab } from './components/LoanPitchTab';
@@ -8,6 +9,7 @@ import { PhotoLedgerTab } from './components/PhotoLedgerTab';
 import { SchemesFinderTab } from './components/SchemesFinderTab';
 import { fetchHealth } from './lib/api';
 import { COPY } from './lib/i18n';
+import { logTelemetry } from './lib/telemetry';
 import type {
   FinancialEvaluation,
   HealthResponse,
@@ -32,9 +34,15 @@ export function App() {
   });
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState(false);
+  const [retryingHealth, setRetryingHealth] = useState(false);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine !== false : true
+  );
   const [pitchDraft, setPitchDraft] = useState<PitchDraftState | null>(null);
   const [latestFinancials, setLatestFinancials] = useState<FinancialEvaluation | null>(null);
   const [ledgerVersion, setLedgerVersion] = useState(0);
+  const languageRef = useRef<Language>(language);
+  languageRef.current = language;
 
   const t = COPY[language];
 
@@ -65,16 +73,54 @@ export function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  useEffect(() => {
-    fetchHealth()
+  const checkHealth = useCallback(() => {
+    setRetryingHealth(true);
+    return fetchHealth()
       .then((res) => {
         setHealth(res);
         setHealthError(false);
       })
       .catch(() => {
         setHealthError(true);
+      })
+      .finally(() => {
+        setRetryingHealth(false);
       });
   }, []);
+
+  useEffect(() => {
+    void checkHealth();
+  }, [checkHealth]);
+
+  useEffect(() => {
+    const onOffline = () => {
+      setIsOnline(false);
+      logTelemetry({
+        event_type: 'network_dropout',
+        scope: 'browser_network',
+        language: languageRef.current,
+        message: 'Network connection lost (offline event)',
+        metadata: { online: false },
+      });
+    };
+    const onOnline = () => {
+      setIsOnline(true);
+      logTelemetry({
+        event_type: 'network_restored',
+        scope: 'browser_network',
+        language: languageRef.current,
+        message: 'Network connection restored (online event)',
+        metadata: { online: true },
+      });
+      void checkHealth();
+    };
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [checkHealth]);
 
   const tabs: Array<{ id: TabId; label: string; icon: typeof Calculator }> = [
     { id: 'advisor', label: t.tabs.advisor, icon: Calculator },
@@ -116,6 +162,7 @@ export function App() {
         onToggleTheme={() => setDarkMode((prev) => !prev)}
         health={health}
         healthError={healthError}
+        isOnline={isOnline}
       />
 
       {/* Desktop Primary Tab Navigation (mobile uses hamburger drawer in Header) */}
@@ -148,18 +195,53 @@ export function App() {
         </nav>
       )}
 
+      {/* Network Dropout Banner */}
+      {!isOnline && (
+        <div
+          role="alert"
+          className="no-print border-b border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/70"
+        >
+          <div className="max-w-6xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm text-amber-950 dark:text-amber-200">
+            <span className="inline-flex items-center gap-2">
+              <WifiOff className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
+              <span>{t.network.offlineBanner}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => void checkHealth()}
+              disabled={retryingHealth}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-800 hover:bg-amber-900 disabled:opacity-60 text-white px-3 py-1 text-xs font-semibold transition-colors"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${retryingHealth ? 'animate-spin' : ''}`} />
+              <span>{retryingHealth ? t.network.retrying : t.network.retryBtn}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Setup Warning Banner when backend is offline or missing API key */}
-      {healthError && (
+      {isOnline && healthError && (
         <div
           role="alert"
           className="no-print border-b border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/60"
         >
-          <div className="max-w-6xl mx-auto px-4 py-2.5 text-sm text-red-900 dark:text-red-200">
-            <strong>Backend unreachable:</strong> Please check that the{' '}
-            <code className="font-mono text-xs bg-red-100 dark:bg-red-900/60 px-1.5 py-0.5 rounded">
-              /api
-            </code>{' '}
-            service is running and try refreshing.
+          <div className="max-w-6xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm text-red-900 dark:text-red-200">
+            <span>
+              <strong>Backend unreachable:</strong> Please check that the{' '}
+              <code className="font-mono text-xs bg-red-100 dark:bg-red-900/60 px-1.5 py-0.5 rounded">
+                /api
+              </code>{' '}
+              service is running and try refreshing.
+            </span>
+            <button
+              type="button"
+              onClick={() => void checkHealth()}
+              disabled={retryingHealth}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-red-800 hover:bg-red-900 disabled:opacity-60 text-white px-3 py-1 text-xs font-semibold transition-colors"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${retryingHealth ? 'animate-spin' : ''}`} />
+              <span>{retryingHealth ? t.network.retrying : t.network.retryBtn}</span>
+            </button>
           </div>
         </div>
       )}
@@ -190,47 +272,57 @@ export function App() {
       {/* Main Content — keep tabs mounted so inputs, sliders, results & drafts survive switches */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-5 sm:py-6">
         {notFound ? (
-          <NotFoundPage onGoHome={handleGoHome} />
+          <ErrorBoundary language={language} scope="not-found">
+            <NotFoundPage onGoHome={handleGoHome} />
+          </ErrorBoundary>
         ) : (
           <>
             <div
               className={activeTab === 'advisor' ? 'block' : 'hidden no-print'}
               aria-hidden={activeTab !== 'advisor'}
             >
-              <IdeaStressTestTab
-                language={language}
-                onLanguageChange={setLanguage}
-                onSendToPitch={handleSendToPitch}
-                onFinancialsUpdate={setLatestFinancials}
-              />
+              <ErrorBoundary language={language} scope="tab-advisor">
+                <IdeaStressTestTab
+                  language={language}
+                  onLanguageChange={setLanguage}
+                  onSendToPitch={handleSendToPitch}
+                  onFinancialsUpdate={setLatestFinancials}
+                />
+              </ErrorBoundary>
             </div>
             <div
               className={activeTab === 'schemes' ? 'block' : 'hidden no-print'}
               aria-hidden={activeTab !== 'schemes'}
             >
-              <SchemesFinderTab
-                language={language}
-                financials={latestFinancials}
-              />
+              <ErrorBoundary language={language} scope="tab-schemes">
+                <SchemesFinderTab
+                  language={language}
+                  financials={latestFinancials}
+                />
+              </ErrorBoundary>
             </div>
             <div
               className={activeTab === 'pitch' ? 'block' : 'hidden no-print'}
               aria-hidden={activeTab !== 'pitch'}
             >
-              <LoanPitchTab
-                language={language}
-                draft={pitchDraft}
-                ledgerVersion={ledgerVersion}
-              />
+              <ErrorBoundary language={language} scope="tab-pitch">
+                <LoanPitchTab
+                  language={language}
+                  draft={pitchDraft}
+                  ledgerVersion={ledgerVersion}
+                />
+              </ErrorBoundary>
             </div>
             <div
               className={activeTab === 'ledger' ? 'block' : 'hidden no-print'}
               aria-hidden={activeTab !== 'ledger'}
             >
-              <PhotoLedgerTab
-                language={language}
-                onLedgerChange={() => setLedgerVersion((v) => v + 1)}
-              />
+              <ErrorBoundary language={language} scope="tab-ledger">
+                <PhotoLedgerTab
+                  language={language}
+                  onLedgerChange={() => setLedgerVersion((v) => v + 1)}
+                />
+              </ErrorBoundary>
             </div>
           </>
         )}

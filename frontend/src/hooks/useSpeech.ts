@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { transcribeAudio } from '../lib/api';
+import type { UIStrings } from '../lib/i18n';
+import { logTelemetry } from '../lib/telemetry';
 import type { Language } from '../types/api';
 
 const LOCALE_MAP: Record<Language, string> = {
@@ -8,7 +10,31 @@ const LOCALE_MAP: Record<Language, string> = {
   en: 'en-IN',
 };
 
+const SPEECH_ERROR_KEY_MAP: Record<string, keyof UIStrings['voice']> = {
+  unsupported: 'unsupported',
+  'not-allowed': 'permissionDenied',
+  'service-not-allowed': 'permissionDenied',
+  'audio-capture': 'micNotFound',
+  network: 'networkError',
+  'no-speech': 'noSpeech',
+  'synthesis-failed': 'ttsFailed',
+  'synthesis-unavailable': 'ttsFailed',
+  'language-unavailable': 'ttsFailed',
+  'voice-unavailable': 'ttsFailed',
+  'text-too-long': 'ttsFailed',
+};
+
+export function getSpeechErrorMessage(
+  voiceStrings: UIStrings['voice'],
+  errorCode: string | null
+): string | null {
+  if (!errorCode) return null;
+  const key = SPEECH_ERROR_KEY_MAP[errorCode] ?? 'speechFailed';
+  return voiceStrings[key];
+}
+
 interface SpeechRecognitionEventLike {
+  resultIndex?: number;
   results: {
     length: number;
     [index: number]: {
@@ -63,26 +89,30 @@ export function useSpeech(language: Language) {
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
+  const [ttsError, setTtsError] = useState<string | null>(null);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const recognitionRef = useRef<SpeechRecognitionInstanceLike | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
+  const prevLanguageRef = useRef<Language>(language);
 
   const webSpeechSupported = Boolean(getSpeechRecognitionCtor());
   const audioFallbackSupported = hasMediaRecorderSupport();
   const speechSupported = webSpeechSupported || audioFallbackSupported;
   const ttsSupported =
-    typeof window !== 'undefined' && 'speechSynthesis' in window;
+    typeof window !== 'undefined' && Boolean(window.speechSynthesis);
 
   useEffect(() => {
-    if (!ttsSupported) return;
+    const synth =
+      typeof window !== 'undefined' ? window.speechSynthesis : undefined;
+    if (!synth) return;
     const syncVoices = () => {
-      setVoices(window.speechSynthesis.getVoices());
+      setVoices(synth.getVoices?.() ?? []);
     };
     syncVoices();
-    window.speechSynthesis.addEventListener('voiceschanged', syncVoices);
+    synth.addEventListener?.('voiceschanged', syncVoices);
     return () => {
-      window.speechSynthesis.removeEventListener('voiceschanged', syncVoices);
+      synth.removeEventListener?.('voiceschanged', syncVoices);
     };
   }, [ttsSupported]);
 
@@ -90,11 +120,14 @@ export function useSpeech(language: Language) {
     if (recognitionRef.current) {
       recognitionRef.current.lang = LOCALE_MAP[language];
     }
-    if (ttsSupported && isSpeaking) {
-      window.speechSynthesis.cancel();
+    if (prevLanguageRef.current !== language) {
+      prevLanguageRef.current = language;
+      if (ttsSupported) {
+        window.speechSynthesis.cancel();
+      }
       setIsSpeaking(false);
     }
-  }, [language, ttsSupported, isSpeaking]);
+  }, [language, ttsSupported]);
 
   useEffect(() => {
     return () => {
@@ -151,7 +184,15 @@ export function useSpeech(language: Language) {
               onTranscript(res.transcript.trim());
             }
           } catch (err) {
-            setSpeechError(err instanceof Error ? err.message : 'audio_failed');
+            const message = err instanceof Error ? err.message : 'audio_failed';
+            setSpeechError(message);
+            logTelemetry({
+              event_type: 'speech_error',
+              scope: 'media_recorder_fallback',
+              language,
+              message,
+              metadata: { code: 'audio_failed', locale: LOCALE_MAP[language] },
+            });
           } finally {
             setIsTranscribing(false);
           }
@@ -164,16 +205,28 @@ export function useSpeech(language: Language) {
         window.setTimeout(() => {
           if (recorder.state === 'recording') recorder.stop();
         }, 12000);
-      } catch {
+      } catch (err) {
         setIsListening(false);
         setSpeechError('unsupported');
+        logTelemetry({
+          event_type: 'speech_error',
+          scope: 'media_recorder_fallback',
+          language,
+          message: err instanceof Error ? err.message : 'MediaRecorder fallback failed',
+          metadata: { code: 'unsupported', locale: LOCALE_MAP[language] },
+        });
       }
     },
     [language]
   );
 
+  const clearSpeechErrors = useCallback(() => {
+    setSpeechError(null);
+    setTtsError(null);
+  }, []);
+
   const startListening = useCallback(
-    (onTranscript: (text: string) => void) => {
+    (onTranscript: (text: string) => void, onInterim?: (text: string) => void) => {
       setSpeechError(null);
       if (isListening) {
         stopListening();
@@ -187,29 +240,58 @@ export function useSpeech(language: Language) {
           return;
         }
         setSpeechError('unsupported');
+        logTelemetry({
+          event_type: 'speech_error',
+          scope: 'speech_recognition',
+          language,
+          message: 'SpeechRecognition API is unsupported in this browser',
+          metadata: { code: 'unsupported', locale: LOCALE_MAP[language] },
+        });
         return;
       }
 
       const recognition = new Ctor();
       recognition.lang = LOCALE_MAP[language];
-      recognition.interimResults = false;
+      recognition.interimResults = Boolean(onInterim);
       recognition.continuous = false;
 
       recognition.onresult = (event: SpeechRecognitionEventLike) => {
-        let combined = '';
-        for (let i = 0; i < event.results.length; i += 1) {
-          combined += event.results[i][0]?.transcript ?? '';
+        const startIdx =
+          typeof event.resultIndex === 'number' && event.resultIndex >= 0
+            ? event.resultIndex
+            : 0;
+        let finalCombined = '';
+        let interimCombined = '';
+        for (let i = startIdx; i < event.results.length; i += 1) {
+          const item = event.results[i];
+          const chunk = item?.[0]?.transcript?.trim() ?? '';
+          if (!chunk) continue;
+          if (item.isFinal === false) {
+            interimCombined += (interimCombined ? ' ' : '') + chunk;
+          } else {
+            finalCombined += (finalCombined ? ' ' : '') + chunk;
+          }
         }
-        const trimmed = combined.trim();
-        if (trimmed) {
-          onTranscript(trimmed);
+        if (interimCombined && onInterim) {
+          onInterim(interimCombined);
+        }
+        if (finalCombined) {
+          onTranscript(finalCombined);
         }
       };
 
       recognition.onerror = (event) => {
         setIsListening(false);
-        if (event.error !== 'no-speech' && event.error !== 'aborted') {
-          setSpeechError(event.error);
+        const code = event?.error || 'unknown';
+        if (code !== 'aborted') {
+          setSpeechError(code);
+          logTelemetry({
+            event_type: 'speech_error',
+            scope: 'speech_recognition',
+            language,
+            message: `Speech recognition error: ${code}`,
+            metadata: { code, locale: LOCALE_MAP[language] },
+          });
         }
       };
 
@@ -221,9 +303,16 @@ export function useSpeech(language: Language) {
       try {
         setIsListening(true);
         recognition.start();
-      } catch {
+      } catch (err) {
         setIsListening(false);
         setSpeechError('start_failed');
+        logTelemetry({
+          event_type: 'speech_error',
+          scope: 'speech_recognition',
+          language,
+          message: err instanceof Error ? err.message : 'Failed to start SpeechRecognition',
+          metadata: { code: 'start_failed', locale: LOCALE_MAP[language] },
+        });
       }
     },
     [language, isListening, stopListening, startMediaRecorderFallback]
@@ -238,32 +327,70 @@ export function useSpeech(language: Language) {
 
   const speak = useCallback(
     (text: string, overrideLang?: Language) => {
-      if (!ttsSupported || !text.trim()) return;
+      setTtsError(null);
+      if (!text.trim()) return;
+      const targetLang = overrideLang ?? language;
+      const targetLocale = LOCALE_MAP[targetLang];
+
+      if (!ttsSupported || typeof SpeechSynthesisUtterance === 'undefined') {
+        setTtsError('unsupported');
+        logTelemetry({
+          event_type: 'tts_error',
+          scope: 'speech_synthesis',
+          language: targetLang,
+          message: 'SpeechSynthesis API is unavailable in this browser',
+          metadata: { code: 'unsupported', locale: targetLocale },
+        });
+        return;
+      }
 
       if (isSpeaking) {
         stopSpeaking();
         return;
       }
 
-      window.speechSynthesis.cancel();
-      const targetLocale = LOCALE_MAP[overrideLang ?? language];
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = targetLocale;
-      utterance.rate = 0.96;
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = targetLocale;
+        utterance.rate = 0.96;
 
-      const available =
-        voices.length > 0 ? voices : window.speechSynthesis.getVoices();
-      const matched = findBestVoice(available, targetLocale);
-      if (matched) {
-        utterance.voice = matched;
+        const available =
+          voices.length > 0 ? voices : window.speechSynthesis.getVoices();
+        const matched = findBestVoice(available, targetLocale);
+        if (matched) {
+          utterance.voice = matched;
+        }
+
+        utterance.onstart = () => setIsSpeaking(true);
+        utterance.onend = () => setIsSpeaking(false);
+        utterance.onerror = (event: Event & { error?: string }) => {
+          setIsSpeaking(false);
+          const code = event?.error || 'synthesis-failed';
+          if (code === 'interrupted' || code === 'canceled') return;
+          setTtsError(code);
+          logTelemetry({
+            event_type: 'tts_error',
+            scope: 'speech_synthesis',
+            language: targetLang,
+            message: `Speech synthesis failed: ${code}`,
+            metadata: { code, locale: targetLocale },
+          });
+        };
+
+        setIsSpeaking(true);
+        window.speechSynthesis.speak(utterance);
+      } catch (err) {
+        setIsSpeaking(false);
+        setTtsError('synthesis-failed');
+        logTelemetry({
+          event_type: 'tts_error',
+          scope: 'speech_synthesis',
+          language: targetLang,
+          message: err instanceof Error ? err.message : 'Speech synthesis call threw',
+          metadata: { code: 'synthesis-failed', locale: targetLocale },
+        });
       }
-
-      utterance.onstart = () => setIsSpeaking(true);
-      utterance.onend = () => setIsSpeaking(false);
-      utterance.onerror = () => setIsSpeaking(false);
-
-      setIsSpeaking(true);
-      window.speechSynthesis.speak(utterance);
     },
     [language, isSpeaking, stopSpeaking, ttsSupported, voices]
   );
@@ -277,6 +404,8 @@ export function useSpeech(language: Language) {
     isTranscribing,
     isSpeaking,
     speechError,
+    ttsError,
+    clearSpeechErrors,
     startListening,
     stopListening,
     speak,

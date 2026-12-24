@@ -6,11 +6,13 @@ import type {
   LedgerOCRResponse,
   LedgerSummary,
   LoanPitchResponse,
+  PIIRedactedCounts,
   RecalculateResponse,
   SchemeMatchResponse,
   StressTestResponse,
   UnitEconomicsInput,
 } from '../types/api';
+import { logTelemetry } from './telemetry';
 import { getOrCreateWorkspaceId } from './workspace';
 
 function workspaceHeaders(extra?: Record<string, string>): Record<string, string> {
@@ -27,6 +29,18 @@ async function request<T>(
   init?: RequestInit,
   timeoutMs = 45000
 ): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    logTelemetry({
+      event_type: 'network_dropout',
+      scope: path,
+      language: 'hi',
+      message: `Offline request blocked for ${path}`,
+      metadata: { path, online: false },
+    });
+    throw new Error(
+      'You are currently offline. Reconnect to the internet and try again.'
+    );
+  }
   const controller = new AbortController();
   let timedOut = false;
   const externalSignal = init?.signal;
@@ -53,10 +67,24 @@ async function request<T>(
       throw err;
     }
     if (timedOut || (err instanceof DOMException && err.name === 'AbortError')) {
+      logTelemetry({
+        event_type: 'network_dropout',
+        scope: path,
+        language: 'hi',
+        message: `Request timed out after ${Math.round(timeoutMs / 1000)}s`,
+        metadata: { path, timeoutMs },
+      });
       throw new Error(
         `Request timed out after ${Math.round(timeoutMs / 1000)}s. Please try again.`
       );
     }
+    logTelemetry({
+      event_type: 'network_dropout',
+      scope: path,
+      language: 'hi',
+      message: err instanceof Error ? err.message : 'Network fetch failure',
+      metadata: { path, online: typeof navigator !== 'undefined' ? navigator.onLine : true },
+    });
     throw new Error(
       'Cannot reach the backend API. Make sure the server is running and try again.'
     );
@@ -75,6 +103,15 @@ async function request<T>(
       }
     } catch {
       // ignore non-JSON error body
+    }
+    if (res.status >= 500) {
+      logTelemetry({
+        event_type: 'api_error',
+        scope: path,
+        language: 'hi',
+        message: detail,
+        metadata: { path, status: res.status },
+      });
     }
     throw new Error(detail);
   }
@@ -264,4 +301,36 @@ export function formatINR(amount: number): string {
     currency: 'INR',
     maximumFractionDigits: 0,
   }).format(Number.isFinite(amount) ? amount : 0);
+}
+
+const PII_LABELS: Record<string, string> = {
+  aadhaar: 'Aadhaar',
+  pan: 'PAN',
+  phone: 'Phone',
+  gstin: 'GSTIN',
+  udyam: 'UDYAM',
+  card: 'Card',
+  bank_account: 'Bank Acct',
+  ifsc: 'IFSC',
+  upi: 'UPI',
+  email: 'Email',
+};
+
+export function countTotalRedactedPii(counts?: PIIRedactedCounts | null): number {
+  if (!counts) return 0;
+  return Object.values(counts).reduce<number>(
+    (sum, val) => sum + (typeof val === 'number' && Number.isFinite(val) ? val : 0),
+    0
+  );
+}
+
+export function formatRedactedPiiSummary(counts?: PIIRedactedCounts | null): string {
+  if (!counts) return '';
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(counts)) {
+    if (typeof value === 'number' && value > 0) {
+      parts.push(`${value} ${PII_LABELS[key] ?? key.toUpperCase()}`);
+    }
+  }
+  return parts.join(', ');
 }

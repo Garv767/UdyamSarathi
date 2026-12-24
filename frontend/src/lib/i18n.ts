@@ -22,6 +22,12 @@ export interface UIStrings {
     listen: string;
     stop: string;
     unsupported: string;
+    permissionDenied: string;
+    micNotFound: string;
+    networkError: string;
+    noSpeech: string;
+    speechFailed: string;
+    ttsFailed: string;
   };
   advisor: {
     title: string;
@@ -141,6 +147,16 @@ export interface UIStrings {
     };
     rawOcrTitle: string;
   };
+  network: {
+    offlineBanner: string;
+    retrying: string;
+    retryBtn: string;
+  };
+  errorBoundary: {
+    title: string;
+    subtitle: string;
+    retryBtn: string;
+  };
   disclaimer: string;
 }
 
@@ -167,6 +183,12 @@ export const COPY: Record<Language, UIStrings> = {
       listen: 'Listen',
       stop: 'Stop',
       unsupported: 'Voice input is not supported in this browser. Please type below or use Chrome/Edge.',
+      permissionDenied: 'Microphone permission was denied. Allow mic access or type below.',
+      micNotFound: 'No microphone was detected on this device. Please type below.',
+      networkError: 'Voice recognition hit a network dropout. Check connection or type below.',
+      noSpeech: 'No speech detected. Tap the microphone and speak clearly.',
+      speechFailed: 'Voice recognition encountered an error. Please try again or type below.',
+      ttsFailed: 'Audio playback failed in this browser. Please read the summary below.',
     },
     advisor: {
       title: 'Stress-Test Your Business Idea',
@@ -286,6 +308,16 @@ export const COPY: Record<Language, UIStrings> = {
       },
       rawOcrTitle: 'Masked OCR Transcript',
     },
+    network: {
+      offlineBanner: 'You appear to be offline or the network dropped. Cached data remains viewable while disconnected.',
+      retrying: 'Checking...',
+      retryBtn: 'Retry connection',
+    },
+    errorBoundary: {
+      title: 'Something went wrong in this panel',
+      subtitle: 'Your other tabs and saved data are safe. Click retry to recover this section.',
+      retryBtn: 'Try again',
+    },
     disclaimer:
       'All financial figures are computed deterministically by Python. Confirm final interest rates and eligibility on official portals (JanSamarth, KVIC PMEGP, Udyam, GST) or at your bank branch.',
   },
@@ -311,6 +343,12 @@ export const COPY: Record<Language, UIStrings> = {
       listen: 'सुनें',
       stop: 'रोकें',
       unsupported: 'इस ब्राउज़र में वॉइस इनपुट उपलब्ध नहीं है। कृपया नीचे लिखें या Chrome उपयोग करें।',
+      permissionDenied: 'माइक्रोफ़ोन की अनुमति नहीं मिली। ब्राउज़र में अनुमति दें या नीचे लिखें।',
+      micNotFound: 'इस डिवाइस पर कोई माइक्रोफ़ोन नहीं मिला। कृपया नीचे टाइप करें।',
+      networkError: 'नेटवर्क टूटने से वॉइस पहचान रुक गई। इंटरनेट जांचें या नीचे लिखें।',
+      noSpeech: 'कोई आवाज़ नहीं सुनाई दी। माइक दबाएं और स्पष्ट बोलें।',
+      speechFailed: 'वॉइस पहचान में त्रुटि आई। कृपया पुनः प्रयास करें या नीचे लिखें।',
+      ttsFailed: 'ब्राउज़र में ऑडियो चलाने में समस्या आई। कृपया नीचे सारांश पढ़ें।',
     },
     advisor: {
       title: 'अपने बिज़नेस आइडिया की जाँच करें',
@@ -430,6 +468,16 @@ export const COPY: Record<Language, UIStrings> = {
       },
       rawOcrTitle: 'सुरक्षित OCR पाठ',
     },
+    network: {
+      offlineBanner: 'इंटरनेट कनेक्शन टूट गया है। ऑनलाइन होते ही सेवाएँ स्वतः जुड़ जाएंगी।',
+      retrying: 'जाँच हो रही है...',
+      retryBtn: 'पुनः जोड़ें',
+    },
+    errorBoundary: {
+      title: 'इस भाग में तकनीकी त्रुटि आई है',
+      subtitle: 'आपके अन्य टैब और सहेजा गया डेटा सुरक्षित है। इस अनुभाग को पुनः खोलने के लिए दबाएं।',
+      retryBtn: 'पुनः प्रयास करें',
+    },
     disclaimer:
       'सभी वित्तीय गणनाएँ Python द्वारा सटीक रूप से की जाती हैं। अंतिम ब्याज दर और पात्रता की पुष्टि आधिकारिक पोर्टल (JanSamarth, KVIC PMEGP, Udyam, GST) या बैंक शाखा से करें।',
   },
@@ -455,6 +503,12 @@ export const COPY: Record<Language, UIStrings> = {
       listen: 'கேளுங்கள்',
       stop: 'நிறுத்து',
       unsupported: 'இந்த உலாவியில் குரல் உள்ளீடு இல்லை. கீழே தட்டச்சு செய்யவும் அல்லது Chrome பயன்படுத்தவும்.',
+      permissionDenied: 'மைக்ரோஃபோன் அனுமதி மறுக்கப்பட்டது. உலாவியில் அனுமதிக்கவும் அல்லது கீழே தட்டச்சு செய்யவும்.',
+      micNotFound: 'இந்த சாதனத்தில் மைக்ரோஃபோன் கண்டறியப்படவில்லை. தயவுசெய்து கீழே தட்டச்சு செய்யவும்.',
+      networkError: 'நெட்வொர்க் துண்டிப்பால் குரல் அங்கீகாரம் தோல்வியடைந்தது. இணைப்பைச் சரிபார்க்கவும்.',
+      noSpeech: 'குரல் எதுவும் கேட்கவில்லை. மைக் பொத்தானை அழுத்தித் தெளிவாகப் பேசவும்.',
+      speechFailed: 'குரல் அங்கீகாரத்தில் பிழை ஏற்பட்டது. மீண்டும் முயற்சிக்கவும்.',
+      ttsFailed: 'ஒலி இயக்கத்தில் பிழை ஏற்பட்டது. கீழே உள்ள சுருக்கத்தைப் படிக்கவும்.',
     },
     advisor: {
       title: 'உங்கள் தொழில் யோசனையைச் சோதியுங்கள்',
@@ -573,6 +627,16 @@ export const COPY: Record<Language, UIStrings> = {
         expense: 'செலவு',
       },
       rawOcrTitle: 'மறைக்கப்பட்ட OCR உரை',
+    },
+    network: {
+      offlineBanner: 'இணைய இணைப்பு துண்டிக்கப்பட்டுள்ளது. இணைப்பு திரும்பியதும் மீண்டும் முயற்சிக்கவும்.',
+      retrying: 'சரிபார்க்கிறது...',
+      retryBtn: 'மீண்டும் இணைக்கவும்',
+    },
+    errorBoundary: {
+      title: 'இந்தப் பகுதியில் எதிர்பாராத பிழை ஏற்பட்டது',
+      subtitle: 'உங்கள் மற்ற தகவல்கள் பாதுகாப்பாக உள்ளன. இந்தப் பகுதியை மீட்டெடுக்க மீண்டும் முயற்சிக்கவும்.',
+      retryBtn: 'மீண்டும் முயற்சி',
     },
     disclaimer:
       'அனைத்து நிதிக் கணக்கீடுகளும் Python மூலம் துல்லியமாகச் செய்யப்படுகின்றன. இறுதி வட்டி விகிதம் மற்றும் தகுதியை அதிகாரப்பூர்வ தளங்களில் (JanSamarth, KVIC PMEGP, Udyam, GST) சரிபார்க்கவும்.',

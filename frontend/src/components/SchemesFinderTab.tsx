@@ -12,10 +12,12 @@ import {
   ShieldCheck,
   Square,
 } from 'lucide-react';
-import { useSpeech } from '../hooks/useSpeech';
+import { getSpeechErrorMessage, useSpeech } from '../hooks/useSpeech';
 import {
+  countTotalRedactedPii,
   fetchSchemesCatalog,
   formatINR,
+  formatRedactedPiiSummary,
   isSafeHttpsUrl,
   matchSchemes,
 } from '../lib/api';
@@ -197,7 +199,17 @@ function loadCheckedDocs(): Record<string, boolean> {
 
 export function SchemesFinderTab({ language, financials }: SchemesFinderTabProps) {
   const t = COPY[language];
-  const { speechSupported, isListening, isTranscribing, startListening } = useSpeech(language);
+  const {
+    speechSupported,
+    isListening,
+    isTranscribing,
+    speechError,
+    startListening,
+  } = useSpeech(language);
+  const speechBannerMsg = getSpeechErrorMessage(
+    t.voice,
+    speechError ?? (!speechSupported ? 'unsupported' : null)
+  );
 
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -280,11 +292,8 @@ export function SchemesFinderTab({ language, financials }: SchemesFinderTabProps
     return scheme.summary_en;
   };
 
-  const totalRedacted = result
-    ? result.pii_redacted_counts.aadhaar +
-      result.pii_redacted_counts.pan +
-      result.pii_redacted_counts.phone
-    : 0;
+  const totalRedacted = countTotalRedactedPii(result?.pii_redacted_counts);
+  const redactedSummary = formatRedactedPiiSummary(result?.pii_redacted_counts);
 
   const readyDocsCount = result
     ? result.checklist.filter((doc) => checkedDocs[doc]).length
@@ -367,6 +376,15 @@ export function SchemesFinderTab({ language, financials }: SchemesFinderTabProps
           </button>
         </div>
 
+        {speechBannerMsg && (
+          <p
+            role="alert"
+            className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2"
+          >
+            {speechBannerMsg}
+          </p>
+        )}
+
         {error && (
           <div
             role="alert"
@@ -383,10 +401,7 @@ export function SchemesFinderTab({ language, financials }: SchemesFinderTabProps
           {totalRedacted > 0 && (
             <div className="inline-flex items-center gap-2 rounded-full border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1 text-xs font-semibold text-emerald-900 dark:text-emerald-200">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
-              <span>
-                PII Redacted ({result.pii_redacted_counts.aadhaar} Aadhaar,{' '}
-                {result.pii_redacted_counts.pan} PAN, {result.pii_redacted_counts.phone} Phone)
-              </span>
+              <span>PII Redacted ({redactedSummary})</span>
             </div>
           )}
 

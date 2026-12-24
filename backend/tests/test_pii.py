@@ -63,3 +63,49 @@ def test_mixed_pii_sentence():
     assert "[REDACTED_PAN]" in redacted
     assert "[REDACTED_PHONE]" in redacted
     assert "₹250000" in redacted
+
+
+def test_gstin_udyam_and_ifsc_redacted_without_pan_collision():
+    text = (
+        "My GSTIN is 29ABCDE1234F1Z5, Udyam UDYAM-MH-01-0012345, "
+        "and bank IFSC SBIN0001234."
+    )
+    redacted, counts = redact_pii(text)
+    assert counts["gstin"] == 1
+    assert counts["udyam"] == 1
+    assert counts["ifsc"] == 1
+    assert counts["pan"] == 0  # Embedded PAN inside GSTIN must not double-count
+    assert "29ABCDE1234F1Z5" not in redacted
+    assert "UDYAM-MH-01-0012345" not in redacted
+    assert "SBIN0001234" not in redacted
+    assert "[REDACTED_GSTIN]" in redacted
+    assert "[REDACTED_UDYAM]" in redacted
+    assert "[REDACTED_IFSC]" in redacted
+
+
+def test_upi_email_card_and_multilingual_bank_accounts_redacted():
+    text = (
+        "Pay to meena.shop@okaxis or email meena@example.com. "
+        "Card 4111-2222-3333-4444. "
+        "Account No: 301245678901, खाता संख्या 98765432101234, வங்கி கணக்கு 554433221100. "
+        "Capital ₹3,50,000 and Order ID 1234567890123456 stay intact."
+    )
+    redacted, counts = redact_pii(text)
+    assert counts["upi"] == 1
+    assert counts["email"] == 1
+    assert counts["card"] == 1
+    assert counts["bank_account"] == 3
+    assert counts["aadhaar"] == 0
+    assert counts["phone"] == 0
+    assert "meena.shop@okaxis" not in redacted
+    assert "meena@example.com" not in redacted
+    assert "4111-2222-3333-4444" not in redacted
+    assert "301245678901" not in redacted
+    assert "98765432101234" not in redacted
+    assert "554433221100" not in redacted
+    assert "[REDACTED_UPI]" in redacted
+    assert "[REDACTED_EMAIL]" in redacted
+    assert "[REDACTED_CARD]" in redacted
+    assert redacted.count("[REDACTED_ACCOUNT]") == 3
+    assert "₹3,50,000" in redacted
+    assert "1234567890123456" in redacted

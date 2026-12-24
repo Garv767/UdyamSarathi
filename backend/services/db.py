@@ -103,6 +103,25 @@ def _ensure_sqlite_schema(conn: sqlite3.Connection) -> None:
         ON founder_ledgers (workspace_id, created_at DESC)
         """
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS msme_schemes_cache (
+            scheme_code TEXT PRIMARY KEY,
+            scheme_name TEXT NOT NULL,
+            category TEXT NOT NULL,
+            target_segment TEXT NOT NULL,
+            max_limit_inr INTEGER,
+            summary_en TEXT NOT NULL,
+            summary_hi TEXT NOT NULL,
+            summary_ta TEXT NOT NULL,
+            eligibility_rules TEXT NOT NULL,
+            documents_required TEXT NOT NULL,
+            official_portal TEXT NOT NULL,
+            embedding_json TEXT,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
     conn.commit()
 
 
@@ -210,6 +229,112 @@ def load_seed_schemes() -> list[dict[str, Any]]:
         return []
     with SEED_JSON_PATH.open("r", encoding="utf-8") as f:
         return json.load(f)
+
+
+def sync_schemes_to_sqlite(
+    schemes: list[dict[str, Any]],
+    embeddings: dict[str, list[float]] | None = None,
+) -> None:
+    """Mirror scheme metadata (and optional vectors) into SQLite fallback cache."""
+    if not schemes:
+        return
+    now_iso = datetime.now(timezone.utc).isoformat()
+    try:
+        with _connect_sqlite() as conn:
+            for scheme in schemes:
+                code = scheme["scheme_code"]
+                emb_list = (
+                    embeddings.get(code)
+                    if embeddings and code in embeddings
+                    else scheme.get("embedding")
+                )
+                emb_json = json.dumps(emb_list) if emb_list else None
+                conn.execute(
+                    """
+                    INSERT INTO msme_schemes_cache (
+                        scheme_code, scheme_name, category, target_segment,
+                        max_limit_inr, summary_en, summary_hi, summary_ta,
+                        eligibility_rules, documents_required, official_portal,
+                        embedding_json, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(scheme_code) DO UPDATE SET
+                        scheme_name = excluded.scheme_name,
+                        category = excluded.category,
+                        target_segment = excluded.target_segment,
+                        max_limit_inr = excluded.max_limit_inr,
+                        summary_en = excluded.summary_en,
+                        summary_hi = excluded.summary_hi,
+                        summary_ta = excluded.summary_ta,
+                        eligibility_rules = excluded.eligibility_rules,
+                        documents_required = excluded.documents_required,
+                        official_portal = excluded.official_portal,
+                        embedding_json = COALESCE(excluded.embedding_json, msme_schemes_cache.embedding_json),
+                        updated_at = excluded.updated_at
+                    """,
+                    (
+                        code,
+                        scheme["scheme_name"],
+                        scheme["category"],
+                        scheme["target_segment"],
+                        scheme.get("max_limit_inr"),
+                        scheme["summary_en"],
+                        scheme["summary_hi"],
+                        scheme["summary_ta"],
+                        json.dumps(scheme.get("eligibility_rules", {})),
+                        json.dumps(scheme.get("documents_required", [])),
+                        scheme["official_portal"],
+                        emb_json,
+                        now_iso,
+                    ),
+                )
+            conn.commit()
+    except Exception as exc:
+        logger.warning("Could not mirror schemes to SQLite cache: %s", exc)
+
+
+def load_sqlite_schemes() -> list[dict[str, Any]]:
+    """Load schemes from SQLite cache, initializing from seed JSON when empty."""
+    try:
+        with _connect_sqlite() as conn:
+            rows = conn.execute(
+                """
+                SELECT scheme_code, scheme_name, category, target_segment,
+                       max_limit_inr, summary_en, summary_hi, summary_ta,
+                       eligibility_rules, documents_required, official_portal,
+                       embedding_json
+                FROM msme_schemes_cache
+                ORDER BY rowid ASC
+                """
+            ).fetchall()
+        if rows:
+            schemes: list[dict[str, Any]] = []
+            for r in rows:
+                item: dict[str, Any] = {
+                    "scheme_code": r["scheme_code"],
+                    "scheme_name": r["scheme_name"],
+                    "category": r["category"],
+                    "target_segment": r["target_segment"],
+                    "max_limit_inr": int(r["max_limit_inr"]) if r["max_limit_inr"] is not None else None,
+                    "summary_en": r["summary_en"],
+                    "summary_hi": r["summary_hi"],
+                    "summary_ta": r["summary_ta"],
+                    "eligibility_rules": json.loads(r["eligibility_rules"]),
+                    "documents_required": json.loads(r["documents_required"]),
+                    "official_portal": r["official_portal"],
+                }
+                if r["embedding_json"]:
+                    try:
+                        item["embedding"] = [float(x) for x in json.loads(r["embedding_json"])]
+                    except Exception:
+                        pass
+                schemes.append(item)
+            return schemes
+    except Exception as exc:
+        logger.warning("Could not read SQLite scheme cache (%s); loading seed JSON.", exc)
+
+    seed = load_seed_schemes()
+    sync_schemes_to_sqlite(seed)
+    return seed
 
 
 def get_scheme_count() -> int:

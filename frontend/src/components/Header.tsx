@@ -25,6 +25,7 @@ interface HeaderProps {
   onToggleTheme: () => void;
   health: HealthResponse | null;
   healthError: boolean;
+  isOnline?: boolean;
 }
 
 const LANGUAGES: Array<{ code: Language; label: string }> = [
@@ -43,6 +44,7 @@ export function Header({
   onToggleTheme,
   health,
   healthError,
+  isOnline = true,
 }: HeaderProps) {
   const t = COPY[language];
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -75,7 +77,7 @@ export function Header({
               <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white truncate">
                 UdyamSarathi
               </h1>
-              {health && !healthError ? (
+              {isOnline && health && !healthError ? (
                 <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:text-emerald-300">
                   <Wifi className="h-3 w-3" />
                   {health.db_mode === 'postgres' ? t.dbPostgres : t.dbFallback}
@@ -213,7 +215,7 @@ export function Header({
             );
           })}
           <div className="pt-1 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
-            {health && !healthError ? (
+            {isOnline && health && !healthError ? (
               <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
                 <Wifi className="h-3.5 w-3.5" />
                 {health.db_mode === 'postgres' ? t.dbPostgres : t.dbFallback}

@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from main import MAX_IMAGE_BYTES, app
 from services import db as db_service
 from services import llm as llm_service
+from services import rag as rag_service
 from services.db import insert_ledger_entries, reset_db_state
 from services.llm import (
     LedgerOCRResult,
@@ -473,3 +474,99 @@ def test_gemini_fallback_retries_503_and_429_but_stops_on_403(monkeypatch: pytes
     with pytest.raises(_FakeApiError):
         llm_service._generate_content_fast(auth_client, contents="hi")
     assert called_models == ["gemini-3.8-flash"]
+
+
+def test_hybrid_rag_weights_and_sqlite_pgvector_transition(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    db_file = tmp_path / "rag_transition.db"
+    monkeypatch.setenv("LEDGER_SQLITE_PATH", str(db_file))
+    monkeypatch.setenv("RAG_VECTOR_WEIGHT", "0.4")
+    monkeypatch.setenv("RAG_KEYWORD_WEIGHT", "0.6")
+    monkeypatch.setenv("RAG_SQLITE_TRANSITION_WEIGHT", "0.3")
+    rag_service._memory_embeddings.clear()
+
+    weights = rag_service.get_hybrid_weights()
+    assert weights.vector_weight == pytest.approx(0.4)
+    assert weights.keyword_weight == pytest.approx(0.6)
+    assert weights.sqlite_transition_weight == pytest.approx(0.3)
+
+    # Seed SQLite mirror and verify cached embedding survives transition when pgvector is partial/down
+    seed = db_service.load_seed_schemes()
+    assert len(seed) == 6
+    fake_vecs = {
+        s["scheme_code"]: [1.0 if idx == 0 else 0.0, 0.0, 0.0]
+        for idx, s in enumerate(seed)
+    }
+    db_service.sync_schemes_to_sqlite(seed, fake_vecs)
+    cached = db_service.load_sqlite_schemes()
+    assert len(cached) == 6
+    assert cached[0]["embedding"] == [1.0, 0.0, 0.0]
+
+    # Simulate partial pgvector returning only 1 row while SQLite fills remaining top_k via transition blend
+    monkeypatch.setattr(rag_service, "is_postgres_active", lambda: True)
+    monkeypatch.setattr(rag_service, "is_llm_configured", lambda: True)
+    monkeypatch.setattr(rag_service, "embed_text", lambda _q: [1.0, 0.0, 0.0])
+    partial_pg_row = dict(seed[0])
+    partial_pg_row["score"] = 0.85
+    monkeypatch.setattr(
+        rag_service,
+        "search_schemes_pgvector",
+        lambda _qvec, top_k=10: [partial_pg_row],
+    )
+
+    results, mode = rag_service.retrieve_schemes("GST tax filing turnover", top_k=3)
+    assert mode == "pgvector"
+    assert len(results) == 3
+    assert all("score_breakdown" in item for item in results)
+    assert any(
+        item["score_breakdown"]["source"] == "sqlite_transition" for item in results
+    )
+    # High keyword weight should surface GST scheme inside top 3 even if pgvector didn't return it
+    assert any(item["scheme_code"] == "GST_COMPOSITION_SCHEME" for item in results)
+
+    # Simulate Postgres dropping mid-flight -> smooth transition to SQLite cached embeddings
+    def _pg_drop(_qvec, top_k=10):
+        raise RuntimeError("pgvector connection dropped")
+
+    monkeypatch.setattr(rag_service, "search_schemes_pgvector", _pg_drop)
+    fallback_results, fallback_mode = rag_service.retrieve_schemes(
+        "rural women subsidy PMEGP", top_k=3
+    )
+    assert fallback_mode == "keyword_fallback"
+    assert len(fallback_results) == 3
+    assert fallback_results[0]["scheme_code"] == "PMEGP_NEW_UNIT"
+    assert fallback_results[0]["score_breakdown"]["source"] == "sqlite_keyword"
+    rag_service._memory_embeddings.clear()
+
+
+def test_extended_pii_headers_and_telemetry_endpoint(client: TestClient):
+    resp = client.post(
+        "/api/schemes/match",
+        json={
+            "query": "GST loan with GSTIN 29ABCDE1234F1Z5 and UPI meena@okaxis",
+            "language": "en",
+            "top_k": 2,
+        },
+    )
+    assert resp.status_code == 200
+    assert "gstin" in resp.headers.get("X-PII-Patterns", "")
+    counts = resp.json()["pii_redacted_counts"]
+    assert counts["gstin"] == 1
+    assert counts["upi"] == 1
+
+    tel = client.post(
+        "/api/telemetry",
+        json={
+            "event_type": "speech_error",
+            "message": "Mic failed for phone 9876543210, GSTIN 29ABCDE1234F1Z5",
+            "scope": "advisor",
+            "language": "hi",
+            "metadata": {"error": "not-allowed"},
+        },
+    )
+    assert tel.status_code == 200
+    body = tel.json()
+    assert body["accepted"] is True
+    assert body["pii_redacted_counts"]["phone"] == 1
+    assert body["pii_redacted_counts"]["gstin"] == 1

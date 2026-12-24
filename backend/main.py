@@ -166,6 +166,22 @@ class LedgerEntryUpdate(BaseModel):
     unit_price_inr: float | None = Field(default=None, ge=0, le=100_000_000)
 
 
+class ClientTelemetryEvent(BaseModel):
+    event_type: Literal[
+        "network_dropout",
+        "network_restored",
+        "api_error",
+        "speech_error",
+        "tts_error",
+        "react_error_boundary",
+        "app_info",
+    ]
+    message: str = Field(min_length=1, max_length=500)
+    scope: str = Field(default="app", max_length=64)
+    language: Literal["hi", "ta", "en"] = "hi"
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -726,4 +742,24 @@ def admin_reset_ledger(x_admin_key: str | None = Header(default=None)) -> dict[s
         "entries": [],
         "summary": compute_ledger_summary([]),
         "db_mode": get_db_mode(),
+    }
+
+
+@app.post("/api/telemetry")
+def ingest_client_telemetry(payload: ClientTelemetryEvent) -> dict[str, Any]:
+    """Sanitize, redact PII, and log frontend resilience telemetry events."""
+    clean_msg, msg_pii = redact_pii(sanitize_text(payload.message, 500))
+    clean_scope = sanitize_text(payload.scope, 64) or "app"
+    clean_meta, meta_pii = redact_nested(payload.metadata)
+    logger.info(
+        "client_telemetry type=%s scope=%s lang=%s msg=%s meta=%s",
+        payload.event_type,
+        clean_scope,
+        payload.language,
+        clean_msg,
+        clean_meta,
+    )
+    return {
+        "accepted": True,
+        "pii_redacted_counts": merge_counts(msg_pii, meta_pii),
     }

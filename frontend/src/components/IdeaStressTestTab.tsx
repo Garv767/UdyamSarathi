@@ -10,8 +10,14 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import { useSpeech } from '../hooks/useSpeech';
-import { formatINR, recalculateStressTest, runStressTest } from '../lib/api';
+import { getSpeechErrorMessage, useSpeech } from '../hooks/useSpeech';
+import {
+  countTotalRedactedPii,
+  formatINR,
+  formatRedactedPiiSummary,
+  recalculateStressTest,
+  runStressTest,
+} from '../lib/api';
 import { COPY, SAMPLE_PERSONAS } from '../lib/i18n';
 import { buildStressTestWhatsAppUrl } from '../lib/share';
 import type {
@@ -75,6 +81,10 @@ export function IdeaStressTestTab({
     speechError,
     startListening,
   } = useSpeech(language);
+  const speechBannerMsg = getSpeechErrorMessage(
+    t.voice,
+    speechError ?? (!speechSupported ? 'unsupported' : null)
+  );
 
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
@@ -262,11 +272,8 @@ export function IdeaStressTestTab({
     });
   };
 
-  const totalRedacted = result
-    ? result.pii_redacted_counts.aadhaar +
-      result.pii_redacted_counts.pan +
-      result.pii_redacted_counts.phone
-    : 0;
+  const totalRedacted = countTotalRedactedPii(result?.pii_redacted_counts);
+  const redactedSummary = formatRedactedPiiSummary(result?.pii_redacted_counts);
 
   return (
     <div className="space-y-6">
@@ -320,9 +327,12 @@ export function IdeaStressTestTab({
           className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-4 py-3 text-base text-slate-900 dark:text-slate-100 placeholder:text-slate-500"
         />
 
-        {(!speechSupported || speechError === 'unsupported') && (
-          <p className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2">
-            {t.voice.unsupported}
+        {speechBannerMsg && (
+          <p
+            role="alert"
+            className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2"
+          >
+            {speechBannerMsg}
           </p>
         )}
 
@@ -394,7 +404,7 @@ export function IdeaStressTestTab({
             <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-800 dark:text-slate-200">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
               {totalRedacted > 0
-                ? `PII Redacted (${result.pii_redacted_counts.aadhaar} Aadhaar, ${result.pii_redacted_counts.pan} PAN, ${result.pii_redacted_counts.phone} Phone)`
+                ? `PII Redacted (${redactedSummary})`
                 : 'PII Protected (Middleware Active)'}
             </span>
           </div>
