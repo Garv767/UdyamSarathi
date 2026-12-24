@@ -76,6 +76,13 @@ def get_model_name() -> str:
     return os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
 
 
+def get_fallback_model_name() -> str:
+    return (
+        os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite").strip()
+        or "gemini-3.5-flash-lite"
+    )
+
+
 def get_embedding_model() -> str:
     return (
         os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001").strip()
@@ -157,11 +164,10 @@ def classify_llm_error(exc: Exception) -> str:
     return type(exc).__name__
 
 
-def _generate_content_fast(client: Any, contents: Any, **config_kwargs: Any) -> Any:
-    """Call ``generate_content`` with minimal thinking latency when supported."""
+def _call_model_fast(client: Any, model: str, contents: Any, **config_kwargs: Any) -> Any:
+    """Invoke a single Gemini model with minimal thinking latency when supported."""
     from google.genai import types
 
-    model = get_model_name()
     fast_kwargs = dict(config_kwargs)
     if hasattr(types, "ThinkingConfig") and hasattr(types, "ThinkingLevel"):
         fast_kwargs["thinking_config"] = types.ThinkingConfig(
@@ -176,7 +182,6 @@ def _generate_content_fast(client: Any, contents: Any, **config_kwargs: Any) -> 
     except Exception as exc:
         err_text = str(exc).lower()
         if "thinking" in err_text and "thinking_config" in fast_kwargs:
-            # Model doesn't support thinking_level (e.g., older Gemini 2.0 model)
             fallback_kwargs = {
                 k: v for k, v in config_kwargs.items() if k != "thinking_config"
             }
@@ -188,6 +193,19 @@ def _generate_content_fast(client: Any, contents: Any, **config_kwargs: Any) -> 
                 else None,
             )
         raise
+
+
+def _generate_content_fast(client: Any, contents: Any, **config_kwargs: Any) -> Any:
+    """Call primary Gemini model, failing over to ``GEMINI_FALLBACK_MODEL`` on errors."""
+    primary = get_model_name()
+    fallback = get_fallback_model_name()
+    try:
+        return _call_model_fast(client, primary, contents, **config_kwargs)
+    except Exception as exc:
+        if fallback and fallback != primary:
+            # Fail over cleanly on 5xx, timeout, 404, 429, or schema glitches on primary
+            return _call_model_fast(client, fallback, contents, **config_kwargs)
+        raise exc
 
 
 def _parse_structured_response(response: Any, schema_cls: type[BaseModel]) -> BaseModel:

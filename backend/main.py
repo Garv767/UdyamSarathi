@@ -42,6 +42,7 @@ from services.db import (
 from services.llm import (
     LLMNotConfiguredError,
     _demo_advisor_explanation,
+    _demo_extract_unit_economics,
     _demo_loan_pitch,
     classify_llm_error,
     extract_ledger_from_image,
@@ -180,11 +181,15 @@ def advisor_stress_test(payload: StressTestRequest) -> dict[str, Any]:
     except LLMNotConfiguredError as exc:
         raise _handle_llm_error(exc) from exc
     except Exception as exc:
-        logger.exception("Parameter extraction failed")
-        raise HTTPException(
-            status_code=502,
-            detail=f"Advisor AI unavailable ({classify_llm_error(exc)}). Please try again in a moment.",
-        ) from exc
+        logger.warning(
+            "Parameter extraction failed (%s); falling back to deterministic parser.",
+            classify_llm_error(exc),
+        )
+        extracted_inputs, assumptions = _demo_extract_unit_economics(clean_message)
+        assumptions = [
+            f"Live AI extraction was temporarily unavailable ({classify_llm_error(exc)}); "
+            "deterministic defaults/overrides were used. All financial math below is exact Python."
+        ] + assumptions[1:]
 
     # Apply any explicit user overrides safely via Pydantic validation
     merged_dict = extracted_inputs.model_dump()
