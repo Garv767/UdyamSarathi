@@ -140,14 +140,32 @@ def is_llm_configured() -> bool:
 
 
 _client_cache: dict[tuple[str, int], Any] = {}
+_no_thinking_models: set[str] = set()
+_client_health_cache: dict[int, dict[str, Any]] = {}
+_MODEL_COOLDOWN_SECONDS = 120.0
+
+
+def reset_model_health_cache() -> None:
+    """Clear cached per-client model health and thinking capability flags."""
+    _no_thinking_models.clear()
+    _client_health_cache.clear()
+
+
+def _get_client_health(client: Any) -> dict[str, Any]:
+    key = id(client)
+    state = _client_health_cache.get(key)
+    if state is None:
+        state = {"preferred": None, "unhealthy_until": {}}
+        _client_health_cache[key] = state
+    return state
 
 
 def _get_timeout_ms() -> int:
-    raw = os.getenv("GEMINI_TIMEOUT_MS", "12000").strip()
+    raw = os.getenv("GEMINI_TIMEOUT_MS", "8000").strip()
     try:
         return max(3000, min(int(raw), 25000))
     except ValueError:
-        return 12000
+        return 8000
 
 
 def _get_client():
@@ -201,7 +219,12 @@ def _call_model_fast(client: Any, model: str, contents: Any, **config_kwargs: An
     from google.genai import types
 
     fast_kwargs = dict(config_kwargs)
-    if hasattr(types, "ThinkingConfig") and hasattr(types, "ThinkingLevel"):
+    use_thinking = (
+        model not in _no_thinking_models
+        and hasattr(types, "ThinkingConfig")
+        and hasattr(types, "ThinkingLevel")
+    )
+    if use_thinking:
         fast_kwargs["thinking_config"] = types.ThinkingConfig(
             thinking_level=types.ThinkingLevel.MINIMAL
         )
@@ -209,11 +232,12 @@ def _call_model_fast(client: Any, model: str, contents: Any, **config_kwargs: An
         return client.models.generate_content(
             model=model,
             contents=contents,
-            config=types.GenerateContentConfig(**fast_kwargs),
+            config=types.GenerateContentConfig(**fast_kwargs) if fast_kwargs else None,
         )
     except Exception as exc:
         err_text = str(exc).lower()
         if "thinking" in err_text and "thinking_config" in fast_kwargs:
+            _no_thinking_models.add(model)
             fallback_kwargs = {
                 k: v for k, v in config_kwargs.items() if k != "thinking_config"
             }
@@ -238,14 +262,47 @@ def _is_non_retryable_auth_error(exc: Exception) -> bool:
 
 
 def _generate_content_fast(client: Any, contents: Any, **config_kwargs: Any) -> Any:
-    """Call primary Gemini model, failing over across fallback models on 5xx/429/timeout."""
-    candidates = get_model_candidates()
+    """Call primary Gemini model, failing over across fallback models on 5xx/429/timeout.
+
+    Caches per-client healthy/failing model status briefly so subsequent calls in the same
+    request (e.g., extraction + advisory) or warm serverless container skip degraded models.
+    """
+    import time
+
+    base_candidates = get_model_candidates()
+    state = _get_client_health(client)
+    now = time.monotonic()
+    unhealthy_until: dict[str, float] = state["unhealthy_until"]
+    preferred: str | None = state.get("preferred")
+
+    # Purge expired cooldown entries
+    expired = [m for m, exp in unhealthy_until.items() if exp <= now]
+    for m in expired:
+        unhealthy_until.pop(m, None)
+
+    healthy_order: list[str] = []
+    if preferred and preferred in base_candidates and preferred not in unhealthy_until:
+        healthy_order.append(preferred)
+    for model_name in base_candidates:
+        if model_name not in unhealthy_until and model_name not in healthy_order:
+            healthy_order.append(model_name)
+    cooled_order = [m for m in base_candidates if m not in healthy_order]
+    candidates = healthy_order + cooled_order
+
     for idx, model_name in enumerate(candidates):
         try:
-            return _call_model_fast(client, model_name, contents, **config_kwargs)
+            response = _call_model_fast(client, model_name, contents, **config_kwargs)
+            unhealthy_until.pop(model_name, None)
+            state["preferred"] = model_name
+            return response
         except Exception as exc:
+            if _is_non_retryable_auth_error(exc):
+                raise
+            unhealthy_until[model_name] = time.monotonic() + _MODEL_COOLDOWN_SECONDS
+            if state.get("preferred") == model_name:
+                state["preferred"] = None
             has_next = idx < len(candidates) - 1
-            if has_next and not _is_non_retryable_auth_error(exc):
+            if has_next:
                 logger.warning(
                     "Gemini model '%s' failed (%s); falling back to '%s'.",
                     model_name,
