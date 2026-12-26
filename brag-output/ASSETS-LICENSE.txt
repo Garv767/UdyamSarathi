@@ -1,0 +1,4 @@
+Audio Credits for UdyamSarathi Launch Video (`brag.mp4`)
+
+- Background Music: "Happy Beats / Business Moves Vol. 1" by Sascha Ende (https://ende.app/en) — CC BY 4.0
+- Sound Effects (`click_003.ogg`, `switch_007.ogg`, `card-slide-1.ogg`, `chip-lay-1.ogg`, `impactSoft_medium_001.ogg`, `impactBell_heavy_000.ogg`): Kenney.nl — CC0 1.0 Public Domain

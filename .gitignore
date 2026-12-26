@@ -37,3 +37,6 @@ Thumbs.db
 
 .vercel
 .env*
+
+# Hyperframes local render/check cache
+brag-output/composition/.hyperframes/

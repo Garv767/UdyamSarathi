@@ -1,0 +1,231 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      font-family: "Inter", sans-serif;
+      color: #f8fafc;
+    }
+    .hook-stage {
+      position: absolute;
+      inset: 0;
+      background: #062c22;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 84px 128px;
+    }
+    .hook-glow {
+      position: absolute;
+      width: 1020px;
+      height: 560px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(16, 185, 129, 0.24) 0%, rgba(6, 44, 34, 0) 70%);
+      pointer-events: none;
+    }
+    .hook-stack {
+      position: relative;
+      width: 1560px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 30px;
+      text-align: center;
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    .brand-tile {
+      width: 72px;
+      height: 72px;
+      border-radius: 18px;
+      background: #047857;
+      border: 2px solid #34d399;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    .brand-label {
+      font-family: "Poppins", sans-serif;
+      font-size: 36px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #ecfdf5;
+    }
+    .hook-title {
+      font-family: "Poppins", sans-serif;
+      font-size: 72px;
+      line-height: 1.12;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+    }
+    .hook-accent {
+      color: #6ee7b7;
+    }
+    .lang-row {
+      display: flex;
+      gap: 18px;
+    }
+    .lang-pill {
+      padding: 12px 28px;
+      border-radius: 999px;
+      background: #064e3b;
+      border: 2px solid #34d399;
+      color: #ecfdf5;
+      font-size: 28px;
+      font-weight: 600;
+    }
+    .prompt-shell {
+      position: relative;
+      width: 1460px;
+      min-height: 138px;
+      border-radius: 24px;
+      background: #022c22;
+      border: 2px solid #10b981;
+      padding: 26px 34px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+    }
+    .prompt-text-wrap {
+      position: relative;
+      flex: 1;
+      height: 80px;
+      display: flex;
+      align-items: center;
+      text-align: left;
+    }
+    .prompt-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      line-height: 1.35;
+      color: #ecfdf5;
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 12px;
+    }
+    .tok-raw {
+      padding: 6px 14px;
+      border-radius: 10px;
+      background: #7f1d1d;
+      border: 1.5px solid #f87171;
+      color: #fef2f2;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .tok-safe {
+      padding: 6px 14px;
+      border-radius: 10px;
+      background: #065f46;
+      border: 2px solid #34d399;
+      color: #ecfdf5;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .shield-badge {
+      flex-shrink: 0;
+      padding: 14px 24px;
+      border-radius: 14px;
+      background: #6ee7b7;
+      color: #022c22;
+      font-size: 28px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+  </style>
+
+  <div id="root" data-composition-id="hook" data-width="1920" data-height="1080">
+    <div class="hook-stage">
+      <div class="hook-glow" id="hook-glow" data-layout-ignore></div>
+
+      <div class="hook-stack">
+        <div id="hook-brand" class="brand-row">
+          <div class="brand-tile" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="46" height="46">
+              <text
+                x="50%"
+                y="55%"
+                text-anchor="middle"
+                dominant-baseline="middle"
+                fill="#ffffff"
+                font-size="40"
+                font-weight="700"
+              >उ</text>
+            </svg>
+          </div>
+          <span class="brand-label">UdyamSarathi</span>
+        </div>
+
+        <h1 id="hook-headline" class="hook-title">
+          Voice AI that guards your privacy<br />
+          and <span class="hook-accent">refuses to guess math.</span>
+        </h1>
+
+        <div id="hook-langs" class="lang-row">
+          <span class="lang-pill">Hindi (hi-IN)</span>
+          <span class="lang-pill">Tamil (ta-IN)</span>
+          <span class="lang-pill">English (en-IN)</span>
+        </div>
+
+        <div id="hook-prompt" class="prompt-shell">
+          <div class="prompt-text-wrap">
+            <div id="prompt-raw" class="prompt-line">
+              <span>Papad unit ·</span>
+              <span class="tok-raw">27AAPFU0939F1ZV</span>
+              <span class="tok-raw">+91 98100 12345</span>
+            </div>
+            <div id="prompt-safe" class="prompt-line">
+              <span>Papad unit ·</span>
+              <span class="tok-safe">[REDACTED_GSTIN]</span>
+              <span class="tok-safe">[REDACTED_PHONE]</span>
+            </div>
+          </div>
+          <div id="hook-shield" class="shield-badge">PII Shield</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    gsap.set("#prompt-safe", { autoAlpha: 0 });
+    gsap.set("#hook-shield", { autoAlpha: 0, scale: 0.92 });
+
+    // Frame 0 starts populated with brand + headline visible immediately (zero empty opening frame)
+    tl.fromTo(
+      "#hook-glow",
+      { opacity: 0.75, scale: 0.96 },
+      { opacity: 1, scale: 1.04, duration: 0.9, ease: "power2.out" },
+      0
+    );
+    tl.fromTo(
+      "#hook-langs",
+      { opacity: 0, y: 14 },
+      { opacity: 1, y: 0, duration: 0.32, ease: "power3.out" },
+      0.32
+    );
+    tl.fromTo(
+      "#hook-prompt",
+      { opacity: 0, y: 24 },
+      { opacity: 1, y: 0, duration: 0.36, ease: "expo.out" },
+      0.85
+    );
+    tl.to("#prompt-raw", { autoAlpha: 0, duration: 0.16, ease: "power2.in" }, 1.9);
+    tl.to("#prompt-safe", { autoAlpha: 1, duration: 0.22, ease: "expo.out" }, 2.02);
+    tl.to("#hook-shield", { autoAlpha: 1, scale: 1, duration: 0.24, ease: "back.out(1.4)" }, 2.02);
+
+    window.__timelines = window.__timelines || {};
+    window.__timelines["hook"] = tl;
+    tl.seek(0);
+  </script>
+</template>
