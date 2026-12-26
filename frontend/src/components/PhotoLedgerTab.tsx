@@ -1008,7 +1008,7 @@ export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps
                           <button
                             type="button"
                             onClick={cancelEdit}
-                            className="min-h-[40px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold inline-flex items-center gap-1"
+                            className="min-h-[44px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold inline-flex items-center gap-1"
                           >
                             <X className="h-3.5 w-3.5" /> Cancel
                           </button>
@@ -1016,7 +1016,7 @@ export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps
                             type="button"
                             disabled={savingEdit}
                             onClick={() => void saveEdit(entry.id)}
-                            className="min-h-[40px] px-3 rounded-lg bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+                            className="min-h-[44px] px-3 rounded-lg bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
                           >
                             <Check className="h-3.5 w-3.5" /> Save
                           </button>
@@ -1058,7 +1058,7 @@ export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps
                             type="button"
                             onClick={() => startEdit(entry)}
                             aria-label={`Edit ${entry.item_name}`}
-                            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 dark:text-slate-300 dark:hover:bg-emerald-950/60"
+                            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 dark:text-slate-300 dark:hover:bg-emerald-950/60"
                           >
                             <Pencil className="h-4 w-4" />
                           </button>
@@ -1066,7 +1066,7 @@ export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps
                             type="button"
                             onClick={() => void handleDelete(entry.id)}
                             aria-label={`${t.ledger.table.action} ${entry.item_name}`}
-                            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-slate-600 hover:text-red-700 hover:bg-red-50 dark:text-slate-300 dark:hover:bg-red-950/60"
+                            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-slate-600 hover:text-red-700 hover:bg-red-50 dark:text-slate-300 dark:hover:bg-red-950/60"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>

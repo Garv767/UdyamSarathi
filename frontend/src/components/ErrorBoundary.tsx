@@ -75,7 +75,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         <button
           type="button"
           onClick={this.handleRetry}
-          className="inline-flex items-center gap-2 min-h-[40px] px-4 rounded-xl bg-red-700 hover:bg-red-800 text-white text-sm font-semibold transition-colors"
+          className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-red-700 hover:bg-red-800 text-white text-sm font-semibold transition-colors"
         >
           <RotateCcw className="h-4 w-4" />
           <span>{t.retryBtn}</span>
