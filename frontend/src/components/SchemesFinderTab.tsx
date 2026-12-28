@@ -136,6 +136,38 @@ function evaluateSchemeEligibility(
         tone: 'warn',
         note: 'No inter-state sales & no Input Tax Credit allowed under Composition Scheme.',
       };
+    case 'STAND_UP_INDIA':
+      if (loan >= 1000000 && loan <= 10000000 && financials.is_special_category) {
+        return {
+          badge: 'Eligible Match (Greenfield)',
+          tone: 'match',
+          note: `Sanction ${formatINR(loan)} fits ₹10L–₹1Cr for Women/SC/ST new enterprises.`,
+        };
+      }
+      return {
+        badge: loan < 1000000 ? 'Below ₹10L Min' : 'Category Check',
+        tone: 'warn',
+        note: 'Stand-Up India covers ₹10L–₹1Cr strictly for Women and SC/ST greenfield units.',
+      };
+    case 'CGTMSE_GUARANTEE':
+      return {
+        badge: loan > 2000000 ? 'Recommended Guarantee' : 'Optional Collateral Cover',
+        tone: 'match',
+        note: `Collateral-free bank guarantee up to ₹5 Cr (up to 85%–90% cover for women/SC/ST).`,
+      };
+    case 'PM_SVANIDHI':
+      if (loan <= 50000) {
+        return {
+          badge: 'Eligible (Street Vendors)',
+          tone: 'match',
+          note: 'Progressive ₹10K → ₹20K → ₹50K tranches with 7% interest subsidy.',
+        };
+      }
+      return {
+        badge: 'Above ₹50K Cap',
+        tone: 'blocker',
+        note: `Sanction ${formatINR(loan)} exceeds ₹50,000 SVANidhi ceiling — check Mudra Kishor.`,
+      };
     default:
       return null;
   }
@@ -268,8 +300,7 @@ export function SchemesFinderTab({ language, financials }: SchemesFinderTabProps
         );
         setResult({
           schemes: scored,
-          grounded_answer:
-            'Offline mode: showing cached verified schemes from this device. Reconnect for live AI synthesis.',
+          grounded_answer: t.extras.schemes.offlineCacheNotice,
           checklist,
           retrieval_mode: 'keyword_fallback',
           pii_redacted_counts: { aadhaar: 0, pan: 0, phone: 0 },
@@ -303,14 +334,21 @@ export function SchemesFinderTab({ language, financials }: SchemesFinderTabProps
     <div className="space-y-6">
       {/* Search Card */}
       <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-sm space-y-4">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Landmark className="h-6 w-6 text-emerald-700 dark:text-emerald-400 shrink-0" />
-            <span>{t.schemes.title}</span>
-          </h2>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {t.schemes.subtitle}
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Landmark className="h-6 w-6 text-emerald-700 dark:text-emerald-400 shrink-0" />
+              <span>{t.schemes.title}</span>
+            </h2>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              {t.schemes.subtitle}
+            </p>
+          </div>
+          <ListenButton
+            text={`${t.schemes.title}. ${t.schemes.subtitle}`}
+            language={language}
+            label={t.extras.readInstructions}
+          />
         </div>
 
         {/* Quick Filter Chips */}
@@ -508,7 +546,7 @@ export function SchemesFinderTab({ language, financials }: SchemesFinderTabProps
               className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-emerald-700 dark:border-emerald-500 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 px-4 text-sm font-semibold transition-colors"
             >
               <MessageCircle className="h-4 w-4" />
-              <span>Share Checklist on WhatsApp</span>
+              <span>{t.extras.shareChecklistWhatsApp}</span>
             </a>
           </div>
 
@@ -531,7 +569,7 @@ export function SchemesFinderTab({ language, financials }: SchemesFinderTabProps
                     </button>
                   )}
                   <span className="text-xs font-semibold rounded-full bg-emerald-100 dark:bg-emerald-950 px-2.5 py-1 text-emerald-900 dark:text-emerald-200">
-                    {readyDocsCount} / {result.checklist.length} ready
+                    {readyDocsCount} / {result.checklist.length} {t.extras.schemes.docsReady}
                   </span>
                 </div>
               </div>

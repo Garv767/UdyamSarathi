@@ -170,5 +170,82 @@
       "Digital Passport-size Photo"
     ],
     "official_portal": "https://www.gst.gov.in"
+  },
+  {
+    "scheme_code": "STAND_UP_INDIA",
+    "scheme_name": "Stand-Up India Scheme (Women & SC/ST Greenfield Loan)",
+    "category": "loan",
+    "target_segment": "Women and SC/ST first-time entrepreneurs setting up a greenfield manufacturing, services, agri-allied, or trading enterprise.",
+    "max_limit_inr": 10000000,
+    "summary_en": "Facilitates bank loans between ₹10 lakh and ₹1 crore for at least one SC/ST borrower and one woman borrower per bank branch for setting up a new (greenfield) enterprise. Margin money is up to 15% (eligible state/central subsidies can be converged), repayment tenure is up to 7 years with up to 18 months moratorium, and credit guarantee is available via CGFSIL.",
+    "summary_hi": "महिला एवं SC/ST पहली बार के उद्यमियों को नया (ग्रीनफील्ड) व्यवसाय शुरू करने के लिए ₹10 लाख से ₹1 करोड़ तक का बैंक लोन। अपना योगदान (मार्जिन) अधिकतम 15% (सरकारी सब्सिडी के साथ जुड़ सकता है), चुकाने की अवधि 7 साल तक (18 महीने मोरेटोरियम सहित) और CGFSIL गारंटी उपलब्ध है।",
+    "summary_ta": "பெண்கள் மற்றும் SC/ST முதல் முறை தொழில்முனைவோர் புதிய தொழில் தொடங்க ₹10 லட்சம் முதல் ₹1 கோடி வரை வங்கிக் கடன். சொந்தப் பங்களிப்பு அதிகபட்சம் 15% (அரசு மானியத்துடன் இணைக்கலாம்), திருப்பிச் செலுத்தும் காலம் 7 ஆண்டுகள் வரை (18 மாத சலுகைக் காலத்துடன்) மற்றும் CGFSIL உத்தரவாதம் உள்ளது.",
+    "eligibility_rules": {
+      "min_loan_inr": 1000000,
+      "max_loan_inr": 10000000,
+      "greenfield_only": true,
+      "eligible_categories": ["Women", "SC", "ST"],
+      "margin_money_pct_max": 15,
+      "max_tenure_months": 84,
+      "moratorium_months_max": 18,
+      "guarantee_scheme": "CGFSIL"
+    },
+    "documents_required": [
+      "Aadhaar Card & PAN Card",
+      "SC/ST Certificate (if applicable)",
+      "Proof of Business Address / Project Report",
+      "Udyam Registration",
+      "6-Month Bank Statement & Passport Photos"
+    ],
+    "official_portal": "https://www.standupmitra.in"
+  },
+  {
+    "scheme_code": "CGTMSE_GUARANTEE",
+    "scheme_name": "CGTMSE Collateral-Free Credit Guarantee Scheme",
+    "category": "loan",
+    "target_segment": "New and existing Micro and Small Enterprises needing term loans or working capital above Mudra limits without third-party property collateral.",
+    "max_limit_inr": 50000000,
+    "summary_en": "Provides collateral-free credit guarantee coverage up to ₹5 crore for loans extended by eligible banks and NBFCs to Micro and Small Enterprises (manufacturing and services). Women entrepreneurs, SC/ST, and micro units in aspirational districts receive higher guarantee coverage (up to 85%–90%) with discounted annual guarantee fees.",
+    "summary_hi": "सूक्ष्म और लघु उद्योगों (निर्माण एवं सेवा) को बिना ज़मीन/संपत्ति गिरवी रखे ₹5 करोड़ तक के बैंक लोन पर सरकारी क्रेडिट गारंटी। महिला उद्यमियों, SC/ST और छोटे उद्यमों को 85%–90% तक अधिक गारंटी कवर और कम वार्षिक शुल्क मिलता है।",
+    "summary_ta": "நுண் மற்றும் சிறு தொழில்களுக்கு (உற்பத்தி மற்றும் சேவை) சொத்து பிணையம் இன்றி ₹5 கோடி வரை வங்கிக் கடன் பெற கடன் உத்தரவாதத் திட்டம். பெண் தொழில்முனைவோர் மற்றும் SC/ST பிரிவினருக்கு 85%–90% வரை அதிக உத்தரவாதமும் கட்டணச் சலுகையும் கிடைக்கும்.",
+    "eligibility_rules": {
+      "max_coverage_inr": 50000000,
+      "collateral_required": false,
+      "third_party_guarantee_required": false,
+      "women_scst_guarantee_pct": 85,
+      "applicable_sectors": ["manufacturing", "service", "retail_trading"]
+    },
+    "documents_required": [
+      "Udyam Registration Certificate",
+      "Detailed Project Report (DPR) / Financial Projections",
+      "PAN Card & Aadhaar Card of Promoter(s)",
+      "ITR & Bank Statements (last 1–2 years if existing unit)",
+      "Machinery / Setup Quotations"
+    ],
+    "official_portal": "https://www.cgtmse.in"
+  },
+  {
+    "scheme_code": "PM_SVANIDHI",
+    "scheme_name": "PM SVANidhi (Street Vendor Micro-Credit Scheme)",
+    "category": "loan",
+    "target_segment": "Urban and peri-urban street vendors, hawkers, cart owners, tea/tiffin stalls, and vegetable/fruit sellers needing working capital.",
+    "max_limit_inr": 50000,
+    "summary_en": "Collateral-free working capital micro-loan for street vendors in 3 progressive tranches: ₹10,000 (1st), ₹20,000 (2nd after timely repayment), and ₹50,000 (3rd). Offers 7% annual interest subsidy on regular repayment and up to ₹1,200/year cashback for accepting digital UPI payments.",
+    "summary_hi": "रेहड़ी-पटरी विक्रेताओं, फल-सब्ज़ी ठेले वालों और चाय/टिफिन स्टॉल के लिए बिना गारंटी कार्यशील पूंजी लोन: पहली किस्त ₹10,000, दूसरी ₹20,000 और तीसरी ₹50,000। समय पर चुकाने पर 7% सालाना ब्याज सब्सिडी और UPI डिजिटल पेमेंट पर ₹1,200/वर्ष तक कैशबैक मिलता है।",
+    "summary_ta": "சாலையோர வியாபாரிகள், தள்ளுவண்டி கடைகள் மற்றும் காய்கறி/பழம் விற்பனையாளர்களுக்கு பிணையமில்லாத மூலதனக் கடன்: முதல் தவணை ₹10,000, இரண்டாவது ₹20,000, மூன்றாவது ₹50,000. சரியான நேரத்தில் செலுத்தினால் 7% வட்டி மானியம் மற்றும் UPI டிஜிட்டல் கட்டணத்திற்கு ஆண்டுக்கு ₹1,200 வரை கேஷ்பேக்.",
+    "eligibility_rules": {
+      "tranches_inr": [10000, 20000, 50000],
+      "collateral_required": false,
+      "interest_subsidy_pct": 7.0,
+      "digital_cashback_max_yearly_inr": 1200,
+      "target": "street_vendors"
+    },
+    "documents_required": [
+      "Aadhaar Card linked to Mobile",
+      "Certificate of Vending / ID Card / ULB Letter of Recommendation",
+      "Bank Passbook / Account Details",
+      "Passport-size Photo"
+    ],
+    "official_portal": "https://pmsvanidhi.mohua.gov.in"
   }
 ]

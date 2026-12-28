@@ -186,14 +186,21 @@ export function LoanPitchTab({ language, draft, ledgerVersion = 0 }: LoanPitchTa
     <div className="space-y-6">
       {/* Form Card */}
       <section className="no-print rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-sm space-y-4">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <FileText className="h-6 w-6 text-emerald-700 dark:text-emerald-400" />
-            {t.pitch.title}
-          </h2>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {t.pitch.subtitle}
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <FileText className="h-6 w-6 text-emerald-700 dark:text-emerald-400 shrink-0" />
+              <span>{t.pitch.title}</span>
+            </h2>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              {t.pitch.subtitle}
+            </p>
+          </div>
+          <ListenButton
+            text={`${t.pitch.title}. ${t.pitch.subtitle}`}
+            language={language}
+            label={t.extras.readInstructions}
+          />
         </div>
 
         <div
@@ -258,12 +265,13 @@ export function LoanPitchTab({ language, draft, ledgerVersion = 0 }: LoanPitchTa
             <div className="text-xs sm:text-sm space-y-0.5">
               <p className="font-semibold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
                 <ReceiptText className="h-4 w-4 shrink-0" />
-                <span>Attach verified Photo Ledger traction (Live Cash-Flow Proof)</span>
+                <span>{t.extras.pitch.attachLedgerTitle}</span>
               </p>
               <p className="text-emerald-800 dark:text-emerald-300">
-                Sales: <strong>{formatINR(ledgerSummary.total_sales_inr)}</strong> · Expenses:{' '}
-                <strong>{formatINR(ledgerSummary.total_expenses_inr)}</strong> · Net Profit:{' '}
-                <strong>{formatINR(ledgerSummary.net_profit_inr)}</strong> ({ledgerSummary.entry_count} entries)
+                {t.extras.pitch.attachLedgerDesc} —{' '}
+                {t.ledger.revenue}: <strong>{formatINR(ledgerSummary.total_sales_inr)}</strong> · {t.ledger.expenses}:{' '}
+                <strong>{formatINR(ledgerSummary.total_expenses_inr)}</strong> · {t.ledger.netProfit}:{' '}
+                <strong>{formatINR(ledgerSummary.net_profit_inr)}</strong> ({ledgerSummary.entry_count})
               </p>
             </div>
           </label>

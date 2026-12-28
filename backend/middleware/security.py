@@ -115,7 +115,12 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """Simple in-memory sliding-window IP rate limiter for API protection."""
+    """Sliding-window IP rate limiter with optional Upstash Redis REST backend.
+
+    When ``UPSTASH_REDIS_REST_URL`` and ``UPSTASH_REDIS_REST_TOKEN`` are set,
+    counters are shared across serverless instances via Upstash REST API.
+    Otherwise (or if Redis is unreachable), it falls back cleanly to in-memory.
+    """
 
     def __init__(
         self,
@@ -138,6 +143,36 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return request.client.host
         return "unknown"
 
+    def _check_upstash_redis(self, key: str, limit: int) -> tuple[bool, int] | None:
+        """Increment fixed-window counter in Upstash Redis; return None on fallback."""
+        url = os.getenv("UPSTASH_REDIS_REST_URL", "").strip().rstrip("/")
+        token = os.getenv("UPSTASH_REDIS_REST_TOKEN", "").strip()
+        if not url or not token:
+            return None
+        try:
+            import httpx
+
+            window_id = int(time.time() // self.window_seconds)
+            redis_key = f"us:rl:{key}:{window_id}"
+            headers = {"Authorization": f"Bearer {token}"}
+            resp = httpx.post(
+                f"{url}/pipeline",
+                headers=headers,
+                json=[
+                    ["INCR", redis_key],
+                    ["EXPIRE", redis_key, self.window_seconds + 5],
+                ],
+                timeout=1.5,
+            )
+            if resp.status_code != 200:
+                return None
+            data = resp.json()
+            count = int(data[0]["result"])
+            retry_after = max(1, int(self.window_seconds - (time.time() % self.window_seconds)))
+            return (count <= limit, retry_after)
+        except Exception:
+            return None
+
     async def dispatch(self, request: Request, call_next) -> Response:
         if os.getenv("DISABLE_RATE_LIMIT", "false").lower() in {"1", "true", "yes"}:
             return await call_next(request)
@@ -148,8 +183,25 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
         tier = "ai" if path in _AI_PATHS else "general"
         limit = self.ai_limit if tier == "ai" else self.general_limit
-        key = (self._client_ip(request), tier)
+        ip = self._client_ip(request)
 
+        redis_result = self._check_upstash_redis(f"{tier}:{ip}", limit)
+        if redis_result is not None:
+            allowed, retry_after = redis_result
+            if not allowed:
+                return JSONResponse(
+                    status_code=429,
+                    content={
+                        "detail": (
+                            f"Rate limit exceeded ({limit} requests per "
+                            f"{self.window_seconds}s). Please wait {retry_after}s and retry."
+                        )
+                    },
+                    headers={"Retry-After": str(retry_after)},
+                )
+            return await call_next(request)
+
+        key = (ip, tier)
         now = time.monotonic()
         cutoff = now - self.window_seconds
         bucket = self._buckets[key]

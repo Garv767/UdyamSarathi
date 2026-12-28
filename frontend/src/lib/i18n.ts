@@ -157,6 +157,78 @@ export interface UIStrings {
     subtitle: string;
     retryBtn: string;
   };
+  extras: {
+    transcribingAudio: string;
+    readInstructions: string;
+    wakingAdvisor: string;
+    mathVerifiedBadge: string;
+    piiProtectedBadge: string;
+    testLosingIdea: string;
+    shareWhatsApp: string;
+    shareChecklistWhatsApp: string;
+    steps: {
+      step1Title: string;
+      step1Desc: string;
+      step2Title: string;
+      step2Desc: string;
+      step3Title: string;
+      step3Desc: string;
+    };
+    gauge: {
+      title: string;
+      subtitle: string;
+      healthy: string;
+      atRisk: string;
+      fatalFlaw: string;
+      volumeTitle: string;
+      cashTitle: string;
+      negativeMargin: string;
+      beRequired: string;
+      expectedSales: string;
+      opProfit: string;
+      fullEmi: string;
+      surplus: string;
+      vsBaseline: string;
+    };
+    lockIn: {
+      title: string;
+      subtitle: string;
+      phase1: string;
+      phase2: string;
+      fullSanction: string;
+      subsidyTdr: string;
+      postLockIn: string;
+      yearShort: string;
+    };
+    schemes: {
+      docsReady: string;
+      offlineCacheNotice: string;
+      eligibleMatch: string;
+      aboveCap: string;
+      blockerCheck: string;
+      restrictionCheck: string;
+    };
+    pitch: {
+      attachLedgerTitle: string;
+      attachLedgerDesc: string;
+    };
+    ledger: {
+      shopCode: string;
+      switchBtn: string;
+      copyLinkBtn: string;
+      linkCopied: string;
+      voiceTitle: string;
+      voiceSubtitle: string;
+      voicePlaceholder: string;
+      parseSaveBtn: string;
+      trendTitle: string;
+      today: string;
+      yesterday: string;
+      earlier: string;
+      deletedUndoPrompt: string;
+      undoBtn: string;
+    };
+  };
   disclaimer: string;
 }
 
@@ -318,6 +390,78 @@ export const COPY: Record<Language, UIStrings> = {
       subtitle: 'Your other tabs and saved data are safe. Click retry to recover this section.',
       retryBtn: 'Try again',
     },
+    extras: {
+      transcribingAudio: 'Transcribing audio...',
+      readInstructions: 'Read instructions',
+      wakingAdvisor: 'Waking up advisor... (cold start may take 15–30s)',
+      mathVerifiedBadge: 'Calculated deterministically in Python — Zero LLM math',
+      piiProtectedBadge: 'PII Protected (Middleware Active)',
+      testLosingIdea: 'Test Losing Idea (₹50 vs ₹60)',
+      shareWhatsApp: 'Share on WhatsApp (PII-Masked)',
+      shareChecklistWhatsApp: 'Share Checklist on WhatsApp',
+      steps: {
+        step1Title: '1. Speak Your Idea',
+        step1Desc: 'Check exact profit & risk',
+        step2Title: '2. Check Subsidy',
+        step2Desc: 'Official portals & blockers',
+        step3Title: '3. Bank Loan Report',
+        step3Desc: 'Print bilingual PDF + ledger',
+      },
+      gauge: {
+        title: 'Live Break-Even & Cash-Flow Gauge',
+        subtitle: 'Drag Selling Price or Volume sliders to watch viability flip in real time.',
+        healthy: 'HEALTHY',
+        atRisk: 'AT RISK',
+        fatalFlaw: 'FATAL FLAW',
+        volumeTitle: 'Break-Even vs Expected Volume',
+        cashTitle: 'Monthly Profit vs Loan EMI',
+        negativeMargin: 'Negative Margin',
+        beRequired: 'Break-Even Required',
+        expectedSales: 'Expected Monthly Sales',
+        opProfit: 'Operating Profit / mo',
+        fullEmi: 'Full-Sanction EMI / mo',
+        surplus: 'Surplus',
+        vsBaseline: 'vs baseline',
+      },
+      lockIn: {
+        title: '3-Year PMEGP Lock-In & Principal Drop',
+        subtitle: 'EMI starts on the full bank sanction for 3 years while your subsidy earns TDR lock-in, then adjusts downward.',
+        phase1: 'Years 1–3: Full Sanction (TDR Lock-In)',
+        phase2: 'Year 3+: Subsidy Adjusted',
+        fullSanction: 'Full Sanction',
+        subsidyTdr: 'Subsidy in TDR',
+        postLockIn: 'Effective Principal',
+        yearShort: 'Yr',
+      },
+      schemes: {
+        docsReady: 'ready',
+        offlineCacheNotice: 'Offline mode: showing cached verified schemes from this device. Reconnect for live AI synthesis.',
+        eligibleMatch: 'Eligible Match',
+        aboveCap: 'Above Cap',
+        blockerCheck: 'Blocker Check Required',
+        restrictionCheck: 'Restriction Check',
+      },
+      pitch: {
+        attachLedgerTitle: 'Attach verified Photo Ledger traction (Live Cash-Flow Proof)',
+        attachLedgerDesc: 'Includes exact sales, expenses, and net profit totals inside both reports.',
+      },
+      ledger: {
+        shopCode: 'Shop Code',
+        switchBtn: 'Switch',
+        copyLinkBtn: 'Copy Link',
+        linkCopied: 'Shop link copied!',
+        voiceTitle: 'Voice-to-Ledger (Speak Your Daily Bahi-Khata)',
+        voiceSubtitle: 'No printed bill? Speak sales & expenses or use Add Manual Entry above.',
+        voicePlaceholder: 'Speak or type daily sales & expenses...',
+        parseSaveBtn: 'Parse & Save',
+        trendTitle: '7-Day Sales vs Expenses Trend',
+        today: 'Today',
+        yesterday: 'Yesterday',
+        earlier: 'Earlier',
+        deletedUndoPrompt: 'Entry removed.',
+        undoBtn: 'Undo',
+      },
+    },
     disclaimer:
       'All financial figures are computed deterministically by Python. Confirm final interest rates and eligibility on official portals (JanSamarth, KVIC PMEGP, Udyam, GST) or at your bank branch.',
   },
@@ -478,6 +622,78 @@ export const COPY: Record<Language, UIStrings> = {
       subtitle: 'आपके अन्य टैब और सहेजा गया डेटा सुरक्षित है। इस अनुभाग को पुनः खोलने के लिए दबाएं।',
       retryBtn: 'पुनः प्रयास करें',
     },
+    extras: {
+      transcribingAudio: 'आवाज़ लिखी जा रही है...',
+      readInstructions: 'निर्देश सुनें',
+      wakingAdvisor: 'सलाहकार शुरू हो रहा है... (कृपया 15–30 सेकंड रुकें)',
+      mathVerifiedBadge: 'Python से सटीक गणना — AI द्वारा कोई अनुमानित गणित नहीं',
+      piiProtectedBadge: 'गोपनीय जानकारी सुरक्षित (PII मास्क चालू)',
+      testLosingIdea: 'घाटे वाला उदाहरण जाँचें (₹50 बनाम ₹60)',
+      shareWhatsApp: 'WhatsApp पर भेजें (सुरक्षित)',
+      shareChecklistWhatsApp: 'चेकलिस्ट WhatsApp पर भेजें',
+      steps: {
+        step1Title: '1. आइडिया बोलें',
+        step1Desc: 'सटीक लाभ व जोखिम जाँचें',
+        step2Title: '2. सब्सिडी देखें',
+        step2Desc: 'सरकारी पोर्टल व पात्रता',
+        step3Title: '3. बैंक रिपोर्ट बनाएं',
+        step3Desc: 'द्विभाषी PDF व बही-खाता',
+      },
+      gauge: {
+        title: 'लाइव ब्रेक-ईवन व नकदी प्रवाह मीटर',
+        subtitle: 'बिक्री मूल्य या मात्रा स्लाइडर खिसकाकर तुरंत लाभ की स्थिति देखें।',
+        healthy: 'सुरक्षित (लाभ)',
+        atRisk: 'जोखिम',
+        fatalFlaw: 'गंभीर घाटा',
+        volumeTitle: 'ब्रेक-ईवन बनाम अपेक्षित बिक्री',
+        cashTitle: 'मासिक लाभ बनाम लोन EMI',
+        negativeMargin: 'घाटे वाला मार्जिन',
+        beRequired: 'ब्रेक-ईवन आवश्यक',
+        expectedSales: 'अपेक्षित मासिक बिक्री',
+        opProfit: 'मासिक परिचालन लाभ',
+        fullEmi: 'पूरी राशि पर EMI / माह',
+        surplus: 'शुद्ध बचत',
+        vsBaseline: 'मूल अनुमान से',
+      },
+      lockIn: {
+        title: '3-वर्षीय PMEGP लॉक-इन व मूलधन में कमी',
+        subtitle: 'पहले 3 साल पूरी लोन राशि पर EMI चलती है और सब्सिडी TDR में रहती है; फिर लोन मूलधन घट जाता है।',
+        phase1: 'वर्ष 1–3: पूरी स्वीकृत राशि (TDR लॉक-इन)',
+        phase2: 'वर्ष 3+: सब्सिडी समायोजित',
+        fullSanction: 'पूरी बैंक राशि',
+        subsidyTdr: 'TDR में सब्सिडी',
+        postLockIn: 'प्रभावी मूलधन',
+        yearShort: 'वर्ष',
+      },
+      schemes: {
+        docsReady: 'तैयार',
+        offlineCacheNotice: 'ऑफ़लाइन मोड: इस फ़ोन में सेव सत्यापित योजनाएँ दिख रही हैं। लाइव AI उत्तर के लिए इंटरनेट से जुड़ें।',
+        eligibleMatch: 'पात्र (उपयुक्त)',
+        aboveCap: 'सीमा से अधिक',
+        blockerCheck: 'अतिरिक्त शर्त जाँचें',
+        restrictionCheck: 'सीमा व नियम देखें',
+      },
+      pitch: {
+        attachLedgerTitle: 'सत्यापित फ़ोटो बही-खाता जोड़ें (लाइव नकदी प्रवाह प्रमाण)',
+        attachLedgerDesc: 'दोनों रिपोर्टों में कुल बिक्री, खर्च और शुद्ध लाभ स्वतः शामिल होगा।',
+      },
+      ledger: {
+        shopCode: 'दुकान कोड',
+        switchBtn: 'बदलें',
+        copyLinkBtn: 'लिंक कॉपी करें',
+        linkCopied: 'दुकान लिंक कॉपी हो गया!',
+        voiceTitle: 'बोलकर बही-खाता लिखें',
+        voiceSubtitle: 'पर्ची नहीं है? बोलकर बिक्री/खर्च जोड़ें या ऊपर मैनुअल फॉर्म चुनें।',
+        voicePlaceholder: 'आज की बिक्री और खर्च बोलें या लिखें...',
+        parseSaveBtn: 'पहचानें व सेव करें',
+        trendTitle: '7-दिन की बिक्री बनाम खर्च तुलना',
+        today: 'आज',
+        yesterday: 'कल',
+        earlier: 'पहले',
+        deletedUndoPrompt: 'प्रविष्टि हटाई गई।',
+        undoBtn: 'वापस लाएं',
+      },
+    },
     disclaimer:
       'सभी वित्तीय गणनाएँ Python द्वारा सटीक रूप से की जाती हैं। अंतिम ब्याज दर और पात्रता की पुष्टि आधिकारिक पोर्टल (JanSamarth, KVIC PMEGP, Udyam, GST) या बैंक शाखा से करें।',
   },
@@ -637,6 +853,78 @@ export const COPY: Record<Language, UIStrings> = {
       title: 'இந்தப் பகுதியில் எதிர்பாராத பிழை ஏற்பட்டது',
       subtitle: 'உங்கள் மற்ற தகவல்கள் பாதுகாப்பாக உள்ளன. இந்தப் பகுதியை மீட்டெடுக்க மீண்டும் முயற்சிக்கவும்.',
       retryBtn: 'மீண்டும் முயற்சி',
+    },
+    extras: {
+      transcribingAudio: 'குரலை எழுத்தாக மாற்றுகிறோம்...',
+      readInstructions: 'வழிமுறைகளைக் கேளுங்கள்',
+      wakingAdvisor: 'ஆலோசகர் தொடங்குகிறது... (15–30 வினாடிகள் காத்திருக்கவும்)',
+      mathVerifiedBadge: 'Python மூலம் துல்லியக் கணக்கு — AI கணிப்பு இல்லை',
+      piiProtectedBadge: 'தனிப்பட்ட தகவல் பாதுகாப்பு (PII மறைப்பு செயல்பாட்டில்)',
+      testLosingIdea: 'நஷ்ட யோசனை சோதனை (₹50 vs ₹60)',
+      shareWhatsApp: 'WhatsApp-ல் பகிர் (பாதுகாப்பானது)',
+      shareChecklistWhatsApp: 'பட்டியலை WhatsApp-ல் பகிர்',
+      steps: {
+        step1Title: '1. யோசனையைச் சொல்லுங்கள்',
+        step1Desc: 'லாபம் & அபாயத்தைச் சோதி',
+        step2Title: '2. மானியம் பாருங்கள்',
+        step2Desc: 'அரசு தளம் & தகுதி',
+        step3Title: '3. வங்கி அறிக்கை',
+        step3Desc: 'இருமொழி PDF & கணக்கு',
+      },
+      gauge: {
+        title: 'நேரடி பிரேக்-ஈவன் & பணப்புழக்க அளவி',
+        subtitle: 'விற்பனை விலை அல்லது அளவை மாற்றி லாப நிலையை உடனே பாருங்கள்.',
+        healthy: 'பாதுகாப்பானது',
+        atRisk: 'ஆபத்து',
+        fatalFlaw: 'கடும் நஷ்டம்',
+        volumeTitle: 'பிரேக்-ஈவன் vs எதிர்பார்க்கும் விற்பனை',
+        cashTitle: 'மாத லாபம் vs கடன் EMI',
+        negativeMargin: 'எதிர்மறை லாபம்',
+        beRequired: 'பிரேக்-ஈவன் தேவை',
+        expectedSales: 'எதிர்பார்க்கும் மாத விற்பனை',
+        opProfit: 'மாத இயக்க லாபம்',
+        fullEmi: 'முழு கடனுக்கு EMI / மாதம்',
+        surplus: 'நிகர உபரி',
+        vsBaseline: 'ஆரம்பக் கணக்குடன் ஒப்பிட',
+      },
+      lockIn: {
+        title: '3 ஆண்டு PMEGP பூட்டுக் காலம் & அசல் குறைப்பு',
+        subtitle: 'முதல் 3 ஆண்டுகள் முழு கடன் தொகைக்கு EMI செலுத்தப்படும்; மானியம் TDR-ல் இருக்கும், பின்னர் அசலில் சரிசெய்யப்படும்.',
+        phase1: 'ஆண்டு 1–3: முழு கடன் (TDR பூட்டு)',
+        phase2: 'ஆண்டு 3+: மானியம் கழிப்பு',
+        fullSanction: 'முழு வங்கிக் கடன்',
+        subsidyTdr: 'TDR மானியம்',
+        postLockIn: 'நிகர அசல் தொகை',
+        yearShort: 'ஆண்டு',
+      },
+      schemes: {
+        docsReady: 'தயார்',
+        offlineCacheNotice: 'ஆஃப்லைன் முறை: இந்தச் சாதனத்தில் சேமிக்கப்பட்ட திட்டங்கள் காட்டப்படுகின்றன. நேரடி AI பதிலுக்கு இணையத்தை இணைக்கவும்.',
+        eligibleMatch: 'தகுதியானது',
+        aboveCap: 'வரம்புக்கு மேல்',
+        blockerCheck: 'கூடுதல் நிபந்தனை சரிபார்',
+        restrictionCheck: 'வரம்பு விதி சரிபார்',
+      },
+      pitch: {
+        attachLedgerTitle: 'சரிபார்க்கப்பட்ட புகைப்படக் கணக்கை இணை (நேரடி ஆதாரம்)',
+        attachLedgerDesc: 'இரு அறிக்கைகளிலும் விற்பனை, செலவு மற்றும் நிகர லாபம் தானாக இணையும்.',
+      },
+      ledger: {
+        shopCode: 'கடை குறியீடு',
+        switchBtn: 'மாற்று',
+        copyLinkBtn: 'இணைப்பை நகலெடு',
+        linkCopied: 'கடை இணைப்பு நகலெடுக்கப்பட்டது!',
+        voiceTitle: 'குரல் மூலம் கணக்குப் பதிவு',
+        voiceSubtitle: 'ரசீது இல்லையா? பேசிச் சொல்லுங்கள் அல்லது மேலே கைமுறை படிவத்தைப் பயன்படுத்துங்கள்.',
+        voicePlaceholder: 'தினசரி விற்பனை மற்றும் செலவைப் பேசுங்கள்...',
+        parseSaveBtn: 'பகுத்து சேமி',
+        trendTitle: '7-நாள் விற்பனை vs செலவு',
+        today: 'இன்று',
+        yesterday: 'நேற்று',
+        earlier: 'முந்தையவை',
+        deletedUndoPrompt: 'பதிவு நீக்கப்பட்டது.',
+        undoBtn: 'திரும்பப் பெறு',
+      },
     },
     disclaimer:
       'அனைத்து நிதிக் கணக்கீடுகளும் Python மூலம் துல்லியமாகச் செய்யப்படுகின்றன. இறுதி வட்டி விகிதம் மற்றும் தகுதியை அதிகாரப்பூர்வ தளங்களில் (JanSamarth, KVIC PMEGP, Udyam, GST) சரிபார்க்கவும்.',

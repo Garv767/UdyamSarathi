@@ -42,7 +42,7 @@ def test_health_endpoint(client: TestClient):
     assert data["status"] == "ok"
     assert data["db_mode"] == "fallback"
     assert data["llm_configured"] is False
-    assert data["scheme_count"] == 6
+    assert data["scheme_count"] == 9
 
 
 def test_schemes_match_keyword_fallback_and_pii_redaction(client: TestClient):
@@ -372,7 +372,7 @@ def test_voice_ledger_pitch_with_ledger_and_catalog(
     # Offline catalog endpoint
     cat = client.get("/api/schemes/catalog")
     assert cat.status_code == 200
-    assert cat.json()["count"] == 6
+    assert cat.json()["count"] == 9
 
     # Voice-to-ledger parses sale + expense and masks PII
     v_resp = client.post(
@@ -493,14 +493,14 @@ def test_hybrid_rag_weights_and_sqlite_pgvector_transition(
 
     # Seed SQLite mirror and verify cached embedding survives transition when pgvector is partial/down
     seed = db_service.load_seed_schemes()
-    assert len(seed) == 6
+    assert len(seed) == 9
     fake_vecs = {
         s["scheme_code"]: [1.0 if idx == 0 else 0.0, 0.0, 0.0]
         for idx, s in enumerate(seed)
     }
     db_service.sync_schemes_to_sqlite(seed, fake_vecs)
     cached = db_service.load_sqlite_schemes()
-    assert len(cached) == 6
+    assert len(cached) == 9
     assert cached[0]["embedding"] == [1.0, 0.0, 0.0]
 
     # Simulate partial pgvector returning only 1 row while SQLite fills remaining top_k via transition blend

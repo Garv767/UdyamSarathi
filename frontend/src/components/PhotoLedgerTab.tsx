@@ -3,6 +3,7 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  Copy,
   Download,
   Loader2,
   Pencil,
@@ -12,6 +13,7 @@ import {
   Trash2,
   TrendingDown,
   TrendingUp,
+  Undo2,
   Wallet,
   X,
 } from 'lucide-react';
@@ -32,8 +34,14 @@ import {
   MAX_IMAGE_UPLOAD_BYTES,
   prepareReceiptImage,
 } from '../lib/image';
-import { getOrCreateWorkspaceId, setWorkspaceId } from '../lib/workspace';
+import {
+  buildShopShareUrl,
+  getOrCreateWorkspaceId,
+  setWorkspaceId,
+} from '../lib/workspace';
 import type { Language, LedgerEntry, LedgerSummary } from '../types/api';
+import { LedgerTrendChart } from './LedgerTrendChart';
+import { ListenButton } from './ListenButton';
 import { MicButton } from './MicButton';
 
 interface PhotoLedgerTabProps {
@@ -112,6 +120,23 @@ export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+
+  // 5-second Undo Delete buffer
+  const [pendingDelete, setPendingDelete] = useState<{
+    entry: LedgerEntry;
+    timerId: number;
+  } | null>(null);
+  const pendingDeleteRef = useRef<{ entry: LedgerEntry; timerId: number } | null>(null);
+  pendingDeleteRef.current = pendingDelete;
+
+  useEffect(() => {
+    return () => {
+      if (pendingDeleteRef.current) {
+        window.clearTimeout(pendingDeleteRef.current.timerId);
+        void deleteLedgerEntry(pendingDeleteRef.current.entry.id).catch(() => {});
+      }
+    };
+  }, []);
 
   const applyLedgerState = (nextEntries: LedgerEntry[], nextSummary: LedgerSummary) => {
     setEntries(nextEntries);
@@ -317,17 +342,67 @@ export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps
     }
   };
 
+  const recomputeLocalSummary = (list: LedgerEntry[]): LedgerSummary => {
+    const sales = list
+      .filter((e) => e.entry_type === 'sale')
+      .reduce((sum, e) => sum + Number(e.total_inr), 0);
+    const expenses = list
+      .filter((e) => e.entry_type === 'expense')
+      .reduce((sum, e) => sum + Number(e.total_inr), 0);
+    return {
+      total_sales_inr: Math.round(sales * 100) / 100,
+      total_expenses_inr: Math.round(expenses * 100) / 100,
+      net_profit_inr: Math.round((sales - expenses) * 100) / 100,
+      entry_count: list.length,
+    };
+  };
+
+  const handleCopyShopLink = async () => {
+    try {
+      await navigator.clipboard.writeText(buildShopShareUrl(workspaceCode));
+      setSuccessMsg(t.extras.ledger.linkCopied);
+    } catch {
+      setError(buildShopShareUrl(workspaceCode));
+    }
+  };
+
   const handleDelete = async (id: number) => {
     setError(null);
     setSuccessMsg(null);
-    try {
-      const res = await deleteLedgerEntry(id);
-      markDemoSeeded(workspaceCode);
-      applyLedgerState(res.entries, res.summary);
-      setSuccessMsg('Entry removed and totals updated.');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Delete failed');
+    const target = entries.find((e) => e.id === id);
+    if (!target) return;
+
+    // Flush any previous pending delete immediately
+    if (pendingDelete) {
+      window.clearTimeout(pendingDelete.timerId);
+      void deleteLedgerEntry(pendingDelete.entry.id).catch(() => {});
     }
+
+    const remaining = entries.filter((e) => e.id !== id);
+    applyLedgerState(remaining, recomputeLocalSummary(remaining));
+    markDemoSeeded(workspaceCode);
+
+    const timerId = window.setTimeout(() => {
+      setPendingDelete(null);
+      void deleteLedgerEntry(id)
+        .then((res) => {
+          applyLedgerState(res.entries, res.summary);
+        })
+        .catch((err) => {
+          setError(err instanceof Error ? err.message : 'Delete failed');
+          void fetchLedger().then((r) => applyLedgerState(r.entries, r.summary));
+        });
+    }, 5000);
+
+    setPendingDelete({ entry: target, timerId });
+  };
+
+  const handleUndoDelete = () => {
+    if (!pendingDelete) return;
+    window.clearTimeout(pendingDelete.timerId);
+    const restored = [pendingDelete.entry, ...entries].sort((a, b) => b.id - a.id);
+    applyLedgerState(restored, recomputeLocalSummary(restored));
+    setPendingDelete(null);
   };
 
   const handleCreateManual = async (e: React.FormEvent) => {
@@ -396,22 +471,30 @@ export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps
     <div className="space-y-6">
       {/* Isolated Shop Code Bar */}
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-        <div className="flex items-center gap-2 text-xs sm:text-sm">
+        <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm">
           <Store className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
           <span className="font-semibold text-slate-700 dark:text-slate-300">
-            Shop Code:
+            {t.extras.ledger.shopCode}:
           </span>
           <code className="font-mono font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded">
             {workspaceCode}
           </code>
+          <button
+            type="button"
+            onClick={() => void handleCopyShopLink()}
+            className="min-h-[32px] px-2.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1 hover:bg-emerald-100"
+          >
+            <Copy className="h-3 w-3" />
+            <span>{t.extras.ledger.copyLinkBtn}</span>
+          </button>
         </div>
         <div className="flex items-center gap-2">
           <input
             type="text"
             value={workspaceInput}
             onChange={(e) => setWorkspaceInput(e.target.value)}
-            aria-label="Shop workspace code"
-            placeholder="e.g. MEENA-4829"
+            aria-label={t.extras.ledger.shopCode}
+            placeholder="MEENA-4829"
             className="w-36 sm:w-44 min-h-[38px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 text-xs font-mono uppercase text-slate-900 dark:text-slate-100"
           />
           <button
@@ -419,10 +502,30 @@ export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps
             onClick={handleSwitchWorkspace}
             className="min-h-[38px] px-3 rounded-lg bg-slate-900 dark:bg-emerald-700 hover:bg-slate-800 dark:hover:bg-emerald-600 text-white text-xs font-semibold transition-colors"
           >
-            Switch
+            {t.extras.ledger.switchBtn}
           </button>
         </div>
       </div>
+
+      {/* Undo Delete Toast */}
+      {pendingDelete && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/70 px-4 py-3 flex items-center justify-between gap-3 text-sm text-amber-950 dark:text-amber-100 shadow-sm"
+        >
+          <span>
+            {t.extras.ledger.deletedUndoPrompt} <strong>{pendingDelete.entry.item_name}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={handleUndoDelete}
+            className="min-h-[36px] px-3 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold inline-flex items-center gap-1 shrink-0"
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+            <span>{t.extras.ledger.undoBtn}</span>
+          </button>
+        </div>
+      )}
 
       {/* Daily Summary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -485,16 +588,52 @@ export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps
         </div>
       )}
 
+      {/* 7-Day Trend SVG Chart + Date Grouping Chips */}
+      {entries.length > 0 && (
+        <div className="space-y-3">
+          <LedgerTrendChart entries={entries} language={language} />
+          {(() => {
+            const todayKey = new Date().toISOString().slice(0, 10);
+            const yest = new Date();
+            yest.setDate(yest.getDate() - 1);
+            const yestKey = yest.toISOString().slice(0, 10);
+            const todayCount = entries.filter((e) => (e.created_at || '').slice(0, 10) === todayKey).length;
+            const yestCount = entries.filter((e) => (e.created_at || '').slice(0, 10) === yestKey).length;
+            const earlierCount = entries.length - todayCount - yestCount;
+            return (
+              <div className="flex flex-wrap gap-2 text-xs font-semibold">
+                <span className="rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-3 py-1 text-emerald-900 dark:text-emerald-200">
+                  {t.extras.ledger.today}: {todayCount}
+                </span>
+                <span className="rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1 text-slate-700 dark:text-slate-300">
+                  {t.extras.ledger.yesterday}: {yestCount}
+                </span>
+                <span className="rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1 text-slate-700 dark:text-slate-300">
+                  {t.extras.ledger.earlier}: {earlierCount}
+                </span>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
       {/* Upload / Camera Card */}
       <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-sm space-y-4">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <ReceiptText className="h-6 w-6 text-emerald-700 dark:text-emerald-400 shrink-0" />
-            <span>{t.ledger.title}</span>
-          </h2>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {t.ledger.subtitle}
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <ReceiptText className="h-6 w-6 text-emerald-700 dark:text-emerald-400 shrink-0" />
+              <span>{t.ledger.title}</span>
+            </h2>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              {t.ledger.subtitle}
+            </p>
+          </div>
+          <ListenButton
+            text={`${t.ledger.title}. ${t.ledger.subtitle}`}
+            language={language}
+            label={t.extras.readInstructions}
+          />
         </div>
 
         <label className="block max-w-xs space-y-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200">
@@ -749,10 +888,10 @@ export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-              Voice-to-Ledger (Speak Your Daily Bahi-Khata)
+              {t.extras.ledger.voiceTitle}
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              No printed bill? Speak sales &amp; expenses (e.g., &ldquo;आज 12 ब्लाउज़ सिले ₹250 में और ₹400 का धागा खरीदा&rdquo;) or use &ldquo;{t.ledger.manualAddToggle}&rdquo; above.
+              {t.extras.ledger.voiceSubtitle}
             </p>
           </div>
           <MicButton
@@ -778,8 +917,8 @@ export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps
             onKeyDown={(e) => {
               if (e.key === 'Enter') void handleVoiceLedgerSubmit();
             }}
-            placeholder="Speak or type daily sales & expenses..."
-            aria-label="Voice ledger note"
+            placeholder={t.extras.ledger.voicePlaceholder}
+            aria-label={t.extras.ledger.voiceTitle}
             className="flex-1 min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 text-sm text-slate-900 dark:text-slate-100"
           />
           <button
@@ -789,7 +928,7 @@ export function PhotoLedgerTab({ language, onLedgerChange }: PhotoLedgerTabProps
             className="min-h-[44px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5"
           >
             {parsingVoice ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-            <span>Parse &amp; Save</span>
+            <span>{t.extras.ledger.parseSaveBtn}</span>
           </button>
         </div>
       </section>

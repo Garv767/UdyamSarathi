@@ -29,6 +29,7 @@ import type {
 } from '../types/api';
 import { ListenButton } from './ListenButton';
 import { MicButton } from './MicButton';
+import { PmgepLockInChart } from './PmgepLockInChart';
 import { ViabilityGauge } from './ViabilityGauge';
 import { WhatIfSliders } from './WhatIfSliders';
 
@@ -279,14 +280,21 @@ export function IdeaStressTestTab({
     <div className="space-y-6">
       {/* Input Card */}
       <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-sm space-y-4">
-        <div>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Calculator className="h-6 w-6 text-emerald-700 dark:text-emerald-400 shrink-0" />
-            <span>{t.advisor.title}</span>
-          </h2>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {t.advisor.subtitle}
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Calculator className="h-6 w-6 text-emerald-700 dark:text-emerald-400 shrink-0" />
+              <span>{t.advisor.title}</span>
+            </h2>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              {t.advisor.subtitle}
+            </p>
+          </div>
+          <ListenButton
+            text={`${t.advisor.title}. ${t.advisor.subtitle}`}
+            language={language}
+            label={t.extras.readInstructions}
+          />
         </div>
 
         {/* Sample Persona Pills */}
@@ -313,7 +321,7 @@ export function IdeaStressTestTab({
               className="min-h-[44px] px-3.5 py-2 rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-sm font-medium text-red-900 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors disabled:opacity-50"
             >
               <ShieldAlert className="h-3.5 w-3.5 inline mr-1.5" />
-              Test Losing Idea (₹50 vs ₹60)
+              {t.extras.testLosingIdea}
             </button>
           </div>
         </div>
@@ -358,9 +366,7 @@ export function IdeaStressTestTab({
               <>
                 <Loader2 className="h-5 w-5 animate-spin shrink-0" />
                 <span>
-                  {slowNotice
-                    ? 'Waking up advisor... (cold start may take 15–30s)'
-                    : t.advisor.analyzing}
+                  {slowNotice ? t.extras.wakingAdvisor : t.advisor.analyzing}
                 </span>
               </>
             ) : (
@@ -399,13 +405,13 @@ export function IdeaStressTestTab({
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1 text-xs font-semibold text-emerald-900 dark:text-emerald-200">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
-              Calculated deterministically in Python — Zero LLM math
+              {t.extras.mathVerifiedBadge}
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-800 dark:text-slate-200">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
               {totalRedacted > 0
                 ? `PII Redacted (${redactedSummary})`
-                : 'PII Protected (Middleware Active)'}
+                : t.extras.piiProtectedBadge}
             </span>
           </div>
 
@@ -427,7 +433,15 @@ export function IdeaStressTestTab({
             })}
           </div>
 
-          {/* Deterministic KPI Grid */}
+          {/* Deterministic KPI Grid with live Baseline vs What-If deltas */}
+          {(() => {
+            const baseFin = baseline?.financials;
+            const deltaCost = isScenarioModified && baseFin ? result.financials.total_project_cost_inr - baseFin.total_project_cost_inr : 0;
+            const deltaBe = isScenarioModified && baseFin && result.financials.breakeven_units_monthly >= 0 && baseFin.breakeven_units_monthly >= 0 ? result.financials.breakeven_units_monthly - baseFin.breakeven_units_monthly : 0;
+            const deltaSub = isScenarioModified && baseFin ? result.financials.govt_subsidy_inr - baseFin.govt_subsidy_inr : 0;
+            const deltaSurplus = isScenarioModified && baseFin ? result.financials.net_monthly_surplus_after_emi_inr - baseFin.net_monthly_surplus_after_emi_inr : 0;
+
+            return (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
               <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -439,6 +453,11 @@ export function IdeaStressTestTab({
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
                 {t.advisor.kpis.workingCapital}: {formatINR(result.financials.working_capital_3m_inr)}
               </p>
+              {deltaCost !== 0 && (
+                <p className={`mt-1 text-xs font-semibold ${deltaCost < 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                  {deltaCost > 0 ? '+' : ''}{formatINR(deltaCost)} {t.extras.gauge.vsBaseline}
+                </p>
+              )}
             </div>
 
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm">
@@ -451,8 +470,13 @@ export function IdeaStressTestTab({
                   : `${result.financials.breakeven_units_monthly} ${t.advisor.unitsPerMonth}`}
               </p>
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                Gross margin: {result.financials.gross_margin_pct}%
+                {result.financials.gross_margin_pct}%
               </p>
+              {deltaBe !== 0 && (
+                <p className={`mt-1 text-xs font-semibold ${deltaBe < 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                  {deltaBe > 0 ? '+' : ''}{deltaBe} {t.advisor.unitsPerMonth} {t.extras.gauge.vsBaseline}
+                </p>
+              )}
             </div>
 
             <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 p-4 shadow-sm">
@@ -466,6 +490,11 @@ export function IdeaStressTestTab({
                 {t.advisor.kpis.ownContribution} ({result.financials.own_contribution_pct}%):{' '}
                 {formatINR(result.financials.own_contribution_inr)}
               </p>
+              {deltaSub !== 0 && (
+                <p className={`mt-1 text-xs font-semibold ${deltaSub > 0 ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}`}>
+                  {deltaSub > 0 ? '+' : ''}{formatINR(deltaSub)} {t.extras.gauge.vsBaseline}
+                </p>
+              )}
             </div>
 
             <div className="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/40 p-4 shadow-sm">
@@ -488,11 +517,18 @@ export function IdeaStressTestTab({
                   {formatINR(result.financials.net_monthly_surplus_after_emi_inr)}
                 </strong>
               </p>
+              {deltaSurplus !== 0 && (
+                <p className={`mt-1 text-xs font-semibold ${deltaSurplus > 0 ? 'text-emerald-800 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'}`}>
+                  {deltaSurplus > 0 ? '+' : ''}{formatINR(deltaSurplus)} {t.extras.gauge.vsBaseline}
+                </p>
+              )}
             </div>
           </div>
+            );
+          })()}
 
           {/* Pure SVG Live Break-Even & Cash-Flow Gauge */}
-          <ViabilityGauge financials={result.financials} />
+          <ViabilityGauge financials={result.financials} language={language} />
 
           {/* What-If Interactive Sliders */}
           {baseline && scenarioInputs && (
@@ -509,25 +545,21 @@ export function IdeaStressTestTab({
             />
           )}
 
-          {/* Lock-in note + Mudra Tier */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 text-sm text-slate-700 dark:text-slate-300">
-              <p className="font-semibold text-slate-900 dark:text-white mb-1">
+          {/* 3-Year PMEGP Lock-In SVG Timeline + Mudra Tier */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <PmgepLockInChart financials={result.financials} language={language} />
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 text-sm text-slate-700 dark:text-slate-300 flex flex-col justify-center gap-1.5">
+              <p className="font-semibold text-slate-900 dark:text-white">
                 {t.advisor.kpis.mudraTier}
               </p>
-              <p className="text-base font-bold text-emerald-700 dark:text-emerald-400">
+              <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400">
                 {result.financials.mudra_tier}
               </p>
-              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
                 {result.financials.mudra_note}
               </p>
-            </div>
-            <div className="rounded-2xl border border-amber-200 dark:border-amber-800/80 bg-amber-50/50 dark:bg-amber-950/30 p-4 text-xs sm:text-sm text-amber-950 dark:text-amber-200">
-              <p className="font-semibold mb-1">PMEGP 3-Year Lock-In</p>
-              <p>{result.financials.lock_in_note}</p>
-              <p className="mt-1.5 font-medium">
-                Sanction: {formatINR(result.financials.bank_loan_sanction_inr)} → Effective post lock-in:{' '}
-                {formatINR(result.financials.effective_principal_post_lockin_inr)}
+              <p className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400">
+                {result.financials.lock_in_note}
               </p>
             </div>
           </div>
@@ -585,7 +617,7 @@ export function IdeaStressTestTab({
                 className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-700 dark:border-emerald-500 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 font-semibold px-5 py-2.5 transition-colors"
               >
                 <MessageCircle className="h-4 w-4" />
-                <span>Share on WhatsApp (PII-Masked)</span>
+                <span>{t.extras.shareWhatsApp}</span>
               </a>
             </div>
           </section>

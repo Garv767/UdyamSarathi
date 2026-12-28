@@ -26,7 +26,12 @@ function isUnknownPath(): boolean {
 
 export function App() {
   const [language, setLanguage] = useState<Language>('hi');
-  const [activeTab, setActiveTab] = useState<TabId>('advisor');
+  const [activeTab, setActiveTab] = useState<TabId>(() => {
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('shop')) {
+      return 'ledger';
+    }
+    return 'advisor';
+  });
   const [notFound, setNotFound] = useState<boolean>(() => isUnknownPath());
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -265,6 +270,40 @@ export function App() {
               DEMO_MODE=true
             </code>{' '}
             for offline previews. (Schemes &amp; Licenses search already works offline.)
+          </div>
+        </div>
+      )}
+
+      {/* Guided 3-Step Visual Onboarding Strip (great for low-digital-literacy founders) */}
+      {!notFound && (
+        <div className="no-print max-w-6xl w-full mx-auto px-4 pt-4">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            {[
+              { id: 'advisor' as const, title: t.extras.steps.step1Title, desc: t.extras.steps.step1Desc },
+              { id: 'schemes' as const, title: t.extras.steps.step2Title, desc: t.extras.steps.step2Desc },
+              { id: 'pitch' as const, title: t.extras.steps.step3Title, desc: t.extras.steps.step3Desc },
+            ].map((step) => {
+              const isCurrent = activeTab === step.id;
+              return (
+                <button
+                  key={step.id}
+                  type="button"
+                  onClick={() => setActiveTab(step.id)}
+                  className={`text-left rounded-xl border px-3 py-2 sm:px-4 sm:py-2.5 transition-colors ${
+                    isCurrent
+                      ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-950 dark:text-emerald-100'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-emerald-400'
+                  }`}
+                >
+                  <p className="text-[11px] sm:text-xs font-bold leading-tight truncate">
+                    {step.title}
+                  </p>
+                  <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                    {step.desc}
+                  </p>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

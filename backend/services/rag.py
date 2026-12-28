@@ -114,6 +114,46 @@ SYNONYM_GROUPS: dict[str, list[str]] = {
         "வரி",
         "ஜிஎஸ்டி",
     ],
+    "standup": [
+        "stand-up",
+        "standup",
+        "greenfield",
+        "crore",
+        "sc/st",
+        "स्टैंड-अप",
+        "स्टैंडअप",
+        "करोड़",
+        "ஸ்டாண்ட்-அப்",
+        "கோடி",
+    ],
+    "cgtmse": [
+        "cgtmse",
+        "guarantee",
+        "collateral",
+        "5 crore",
+        "गारंटी",
+        "कोलेटरल",
+        "உத்தரவாதம்",
+        "பிணையம்",
+    ],
+    "svanidhi": [
+        "svanidhi",
+        "street vendor",
+        "vendor",
+        "hawker",
+        "cart",
+        "thela",
+        "vegetable",
+        "स्वनिधि",
+        "रेहड़ी",
+        "ठेला",
+        "पटरी",
+        "सब्जी",
+        "சுவநிதி",
+        "சாலையோர",
+        "தள்ளுவண்டி",
+        "காய்கறி",
+    ],
 }
 
 
@@ -238,6 +278,12 @@ def _keyword_score(query: str, scheme: dict[str, Any]) -> float:
                 score += 0.85
             elif intent == "gst" and "gst" in code_lower:
                 score += 0.95
+            elif intent == "standup" and "stand_up" in code_lower:
+                score += 0.95
+            elif intent == "cgtmse" and "cgtmse" in code_lower:
+                score += 0.95
+            elif intent == "svanidhi" and "svanidhi" in code_lower:
+                score += 1.05
 
     # Amount hints for Mudra tiers
     amounts = [float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", query)]

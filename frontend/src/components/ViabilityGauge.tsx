@@ -1,11 +1,14 @@
 import { formatINR } from '../lib/api';
-import type { FinancialEvaluation } from '../types/api';
+import { COPY } from '../lib/i18n';
+import type { FinancialEvaluation, Language } from '../types/api';
 
 interface ViabilityGaugeProps {
   financials: FinancialEvaluation;
+  language?: Language;
 }
 
-export function ViabilityGauge({ financials }: ViabilityGaugeProps) {
+export function ViabilityGauge({ financials, language = 'en' }: ViabilityGaugeProps) {
+  const g = COPY[language].extras.gauge;
   const isFatal = financials.breakeven_units_monthly < 0;
   const beUnits = Math.max(0, financials.breakeven_units_monthly);
   const expUnits = Math.max(1, financials.expected_monthly_units);
@@ -35,10 +38,10 @@ export function ViabilityGauge({ financials }: ViabilityGaugeProps) {
         : '#d97706';
 
   const statusLabel = isFatal
-    ? 'FATAL FLAW'
+    ? g.fatalFlaw
     : financials.is_healthy
-      ? 'HEALTHY'
-      : 'AT RISK';
+      ? g.healthy
+      : g.atRisk;
 
   const statusBadgeClass = isFatal
     ? 'bg-red-100 text-red-900 border-red-300 dark:bg-red-950 dark:text-red-200 dark:border-red-800'
@@ -48,16 +51,16 @@ export function ViabilityGauge({ financials }: ViabilityGaugeProps) {
 
   return (
     <section
-      aria-label="Live Break-Even and Cash-Flow Gauge"
+      aria-label={g.title}
       className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-            Live Break-Even &amp; Cash-Flow Gauge
+            {g.title}
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Drag Selling Price or Volume sliders to watch viability flip in real time.
+            {g.subtitle}
           </p>
         </div>
         <span
@@ -68,23 +71,21 @@ export function ViabilityGauge({ financials }: ViabilityGaugeProps) {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Break-Even Units vs Expected Units (Pure SVG) */}
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 p-3.5 space-y-2">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
-            <span>Break-Even vs Expected Volume</span>
+            <span>{g.volumeTitle}</span>
             <span style={{ color: unitsColor }}>
-              {isFatal ? 'Negative Margin' : `${expUnits} / ${beUnits} units`}
+              {isFatal ? g.negativeMargin : `${expUnits} / ${beUnits}`}
             </span>
           </div>
           <svg
             viewBox="0 0 320 64"
             className="w-full h-16"
             role="img"
-            aria-label={`Break-even ${isFatal ? 'unviable' : beUnits} units compared to ${expUnits} expected units`}
+            aria-label={`${g.beRequired}: ${isFatal ? g.negativeMargin : beUnits}, ${g.expectedSales}: ${expUnits}`}
           >
-            {/* Break-even target bar */}
             <text x="0" y="12" fontSize="10" fill="currentColor" className="text-slate-500 dark:text-slate-400">
-              Break-Even Required: {isFatal ? '∞ (Price ≤ Cost)' : `${beUnits} units`}
+              {g.beRequired}: {isFatal ? '∞' : `${beUnits}`}
             </text>
             <rect x="0" y="17" width="320" height="12" rx="6" className="fill-slate-200 dark:fill-slate-800" />
             <rect
@@ -95,10 +96,8 @@ export function ViabilityGauge({ financials }: ViabilityGaugeProps) {
               rx="6"
               fill={isFatal ? '#dc2626' : '#64748b'}
             />
-
-            {/* Expected sales bar */}
             <text x="0" y="44" fontSize="10" fill="currentColor" className="text-slate-500 dark:text-slate-400">
-              Expected Monthly Sales: {expUnits} units
+              {g.expectedSales}: {expUnits}
             </text>
             <rect x="0" y="49" width="320" height="12" rx="6" className="fill-slate-200 dark:fill-slate-800" />
             <rect
@@ -112,23 +111,21 @@ export function ViabilityGauge({ financials }: ViabilityGaugeProps) {
           </svg>
         </div>
 
-        {/* Monthly Operating Profit vs EMI (Pure SVG) */}
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 p-3.5 space-y-2">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
-            <span>Monthly Profit vs Loan EMI</span>
+            <span>{g.cashTitle}</span>
             <span style={{ color: cashColor }}>
-              Surplus: {formatINR(surplus)}
+              {g.surplus}: {formatINR(surplus)}
             </span>
           </div>
           <svg
             viewBox="0 0 320 64"
             className="w-full h-16"
             role="img"
-            aria-label={`Operating profit ${formatINR(opProfit)} compared to EMI ${formatINR(emi)}`}
+            aria-label={`${g.opProfit}: ${formatINR(opProfit)}, ${g.fullEmi}: ${formatINR(emi)}`}
           >
-            {/* Operating profit bar */}
             <text x="0" y="12" fontSize="10" fill="currentColor" className="text-slate-500 dark:text-slate-400">
-              Operating Profit / mo: {formatINR(opProfit)}
+              {g.opProfit}: {formatINR(opProfit)}
             </text>
             <rect x="0" y="17" width="320" height="12" rx="6" className="fill-slate-200 dark:fill-slate-800" />
             <rect
@@ -139,10 +136,8 @@ export function ViabilityGauge({ financials }: ViabilityGaugeProps) {
               rx="6"
               fill={cashColor}
             />
-
-            {/* Monthly EMI bar */}
             <text x="0" y="44" fontSize="10" fill="currentColor" className="text-slate-500 dark:text-slate-400">
-              Full-Sanction EMI / mo: {formatINR(emi)}
+              {g.fullEmi}: {formatINR(emi)}
             </text>
             <rect x="0" y="49" width="320" height="12" rx="6" className="fill-slate-200 dark:fill-slate-800" />
             <rect

@@ -6,10 +6,16 @@ import type { Language } from '../types/api';
 interface ListenButtonProps {
   text: string;
   language: Language;
+  label?: string;
   className?: string;
 }
 
-export function ListenButton({ text, language, className = '' }: ListenButtonProps) {
+export function ListenButton({
+  text,
+  language,
+  label,
+  className = '',
+}: ListenButtonProps) {
   const { ttsSupported, hasMatchingVoice, isSpeaking, ttsError, speak } = useSpeech(language);
   const t = COPY[language];
   const ttsErrorMessage = getSpeechErrorMessage(t.voice, ttsError);
@@ -37,7 +43,7 @@ export function ListenButton({ text, language, className = '' }: ListenButtonPro
         ) : (
           <>
             <Volume2 className="h-4 w-4" />
-            <span>{t.voice.listen}</span>
+            <span>{label ?? t.voice.listen}</span>
           </>
         )}
       </button>

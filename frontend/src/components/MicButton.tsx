@@ -40,7 +40,7 @@ export function MicButton({
       {isTranscribing ? (
         <>
           <Loader2 className={`${compact ? 'h-4 w-4' : 'h-5 w-5'} animate-spin`} />
-          <span>Transcribing audio...</span>
+          <span>{t.extras.transcribingAudio}</span>
         </>
       ) : isListening ? (
         <>
