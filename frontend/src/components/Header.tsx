@@ -177,7 +177,7 @@ export function Header({
               key={lang.code}
               type="button"
               onClick={() => onLanguageChange(lang.code)}
-              className={`flex-1 min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${
+              className={`flex-1 min-h-[44px] rounded-lg text-xs font-semibold transition-colors ${
                 active
                   ? 'bg-emerald-700 text-white shadow-sm'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'

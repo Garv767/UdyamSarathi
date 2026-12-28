@@ -570,3 +570,43 @@ def test_extended_pii_headers_and_telemetry_endpoint(client: TestClient):
     assert body["accepted"] is True
     assert body["pii_redacted_counts"]["phone"] == 1
     assert body["pii_redacted_counts"]["gstin"] == 1
+
+
+def test_gemini_sticky_preferred_model_and_thinking_skip(monkeypatch: pytest.MonkeyPatch):
+    llm_service.reset_model_health_cache()
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.8-flash")
+    monkeypatch.setenv("GEMINI_FALLBACK_MODELS", "gemini-3.7-flash,gemini-3.5-flash-lite")
+
+    class _FakeErr(RuntimeError):
+        def __init__(self, code: int, msg: str) -> None:
+            super().__init__(msg)
+            self.code = code
+
+    calls: list[tuple[str, bool]] = []
+
+    class _SmartFakeModels:
+        def generate_content(self, *, model: str, config=None, **_kwargs):
+            has_thinking = bool(getattr(config, "thinking_config", None)) if config else False
+            calls.append((model, has_thinking))
+            if model == "gemini-3.8-flash":
+                raise _FakeErr(503, "UNAVAILABLE")
+            if model == "gemini-3.7-flash":
+                if has_thinking:
+                    raise _FakeErr(400, "Unknown field thinking_config")
+                raise _FakeErr(429, "RESOURCE_EXHAUSTED")
+            return type("Resp", (), {"text": "OK"})()
+
+    client = type("Client", (), {"models": _SmartFakeModels()})()
+    # Call 1 discovers 3.8 fails, 3.7 rejects thinking + fails 429, 3.5-lite succeeds
+    r1 = llm_service._generate_content_fast(client, contents="hello")
+    assert r1.text == "OK"
+    assert ("gemini-3.7-flash", True) in calls
+    assert ("gemini-3.7-flash", False) in calls
+
+    # Call 2 on same client jumps directly to working preferred model
+    calls.clear()
+    r2 = llm_service._generate_content_fast(client, contents="world")
+    assert r2.text == "OK"
+    assert calls == [("gemini-3.5-flash-lite", True)]
+
+    llm_service.reset_model_health_cache()

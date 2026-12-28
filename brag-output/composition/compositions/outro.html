@@ -1,0 +1,160 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      font-family: "Inter", sans-serif;
+      color: #ffffff;
+    }
+    .outro-stage {
+      position: absolute;
+      inset: 0;
+      background: #062c22;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 84px 128px;
+    }
+    .outro-glow {
+      position: absolute;
+      width: 1020px;
+      height: 560px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(16, 185, 129, 0.28) 0%, rgba(6, 44, 34, 0) 70%);
+      pointer-events: none;
+    }
+    .outro-lockup {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 28px;
+    }
+    .outro-logo {
+      width: 116px;
+      height: 116px;
+      border-radius: 28px;
+      background: #047857;
+      border: 3px solid #6ee7b7;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
+    }
+    .outro-title {
+      font-family: "Poppins", sans-serif;
+      font-size: 88px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+      line-height: 1.05;
+    }
+    .outro-tagline {
+      font-size: 32px;
+      font-weight: 500;
+      color: #ecfdf5;
+    }
+    .outro-pills {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 16px;
+    }
+    .outro-pill {
+      padding: 14px 26px;
+      border-radius: 999px;
+      background: #022c22;
+      border: 2px solid #34d399;
+      color: #ecfdf5;
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .outro-credit {
+      margin-top: 6px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      color: #a7f3d0;
+    }
+  </style>
+
+  <div id="root" data-composition-id="outro" data-width="1920" data-height="1080">
+    <div class="outro-stage">
+      <div id="outro-glow" class="outro-glow" data-layout-ignore></div>
+
+      <div class="outro-lockup">
+        <div id="outro-logo" class="outro-logo" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="76" height="76">
+            <text
+              x="50%"
+              y="55%"
+              text-anchor="middle"
+              dominant-baseline="middle"
+              fill="#ffffff"
+              font-size="42"
+              font-weight="700"
+            >उ</text>
+          </svg>
+        </div>
+
+        <h1 id="outro-title" class="outro-title">UdyamSarathi</h1>
+        <p id="outro-tagline" class="outro-tagline">
+          Voice-First Vernacular MSME Co-Founder
+        </p>
+
+        <div id="outro-pills" class="outro-pills">
+          <span class="outro-pill">Hindi · Tamil · English</span>
+          <span class="outro-pill">Python Financial Truth</span>
+          <span class="outro-pill">10-Pattern PII Shield</span>
+        </div>
+
+        <div id="outro-credit" class="outro-credit">GHCI 27 Founder's Edge</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo(
+      "#outro-glow",
+      { opacity: 0.45, scale: 0.88 },
+      { opacity: 1, scale: 1.04, duration: 0.9, ease: "power2.out" },
+      0
+    );
+    tl.fromTo(
+      "#outro-logo",
+      { opacity: 0, scale: 0.78 },
+      { opacity: 1, scale: 1, duration: 0.42, ease: "back.out(1.4)" },
+      0.12
+    );
+    tl.fromTo(
+      "#outro-title",
+      { opacity: 0, filter: "blur(8px)", y: 14 },
+      { opacity: 1, filter: "blur(0px)", y: 0, duration: 0.45, ease: "expo.out" },
+      0.32
+    );
+    tl.fromTo(
+      "#outro-tagline",
+      { opacity: 0, y: 12 },
+      { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" },
+      0.6
+    );
+    tl.fromTo(
+      "#outro-pills",
+      { opacity: 0, y: 16 },
+      { opacity: 1, y: 0, duration: 0.38, ease: "expo.out" },
+      0.85
+    );
+    tl.fromTo(
+      "#outro-credit",
+      { opacity: 0 },
+      { opacity: 1, duration: 0.3, ease: "power2.out" },
+      1.05
+    );
+
+    window.__timelines = window.__timelines || {};
+    window.__timelines["outro"] = tl;
+    tl.seek(0);
+  </script>
+</template>

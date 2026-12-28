@@ -1,0 +1,284 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      font-family: "Inter", sans-serif;
+      color: #0f172a;
+    }
+    .wf-stage {
+      position: absolute;
+      inset: 0;
+      background: #f8fafc;
+      padding: 84px 128px;
+      display: flex;
+      flex-direction: column;
+      gap: 26px;
+    }
+    .wf-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .wf-title {
+      font-family: "Poppins", sans-serif;
+      font-size: 46px;
+      font-weight: 700;
+      color: #0f172a;
+      letter-spacing: -0.02em;
+    }
+    .wf-badge {
+      padding: 12px 24px;
+      border-radius: 999px;
+      background: #064e3b;
+      color: #ffffff;
+      font-size: 28px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .wf-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 26px;
+      align-items: stretch;
+    }
+    .mod-card {
+      background: #ffffff;
+      border: 2px solid #cbd5e1;
+      border-radius: 24px;
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.06);
+    }
+    .mod-chip {
+      align-self: flex-start;
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: #ecfdf5;
+      border: 2px solid #047857;
+      color: #065f46;
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .mod-title {
+      font-family: "Poppins", sans-serif;
+      font-size: 36px;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.18;
+    }
+    .mod-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      justify-content: center;
+    }
+    .list-row {
+      padding: 16px 18px;
+      border-radius: 16px;
+      background: #f1f5f9;
+      border: 1.5px solid #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 28px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .tag-ok {
+      padding: 6px 14px;
+      border-radius: 10px;
+      background: #065f46;
+      color: #ffffff;
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .pitch-col {
+      border-radius: 18px;
+      border: 2px solid #cbd5e1;
+      background: #f8fafc;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .pitch-col-em {
+      border-color: #047857;
+      background: #ecfdf5;
+    }
+    .pitch-head {
+      font-size: 28px;
+      font-weight: 700;
+      color: #065f46;
+    }
+    .pitch-copy {
+      font-size: 28px;
+      line-height: 1.3;
+      color: #1e293b;
+      font-weight: 600;
+    }
+    .mod-footer {
+      padding-top: 14px;
+      border-top: 2px solid #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 28px;
+      font-weight: 700;
+      color: #065f46;
+    }
+    .ledger-stat {
+      padding: 16px 20px;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .stat-sale {
+      background: #ecfdf5;
+      border: 2px solid #059669;
+      color: #065f46;
+    }
+    .stat-exp {
+      background: #fffbeb;
+      border: 2px solid #d97706;
+      color: #92400e;
+    }
+    .stat-net {
+      background: #0f172a;
+      color: #ffffff;
+    }
+    .sync-pill {
+      padding: 8px 16px;
+      border-radius: 10px;
+      background: #065f46;
+      color: #ffffff;
+      font-size: 28px;
+      font-weight: 700;
+    }
+  </style>
+
+  <div id="root" data-composition-id="workflow" data-width="1920" data-height="1080">
+    <div class="wf-stage" data-hold>
+      <div id="wf-header" class="wf-header">
+        <h2 class="wf-title">Schemes, Bank Pitch &amp; Ledger OCR</h2>
+        <div class="wf-badge">Offline PWA Ready</div>
+      </div>
+
+      <div class="wf-grid">
+        <article id="wf-card-1" class="mod-card">
+          <div class="mod-chip">Hybrid pgvector RAG</div>
+          <h3 class="mod-title">Schemes &amp; Licenses</h3>
+          <div class="mod-body">
+            <div class="list-row">
+              <span>PMEGP</span>
+              <span class="tag-ok">35%</span>
+            </div>
+            <div class="list-row">
+              <span>Mudra Kishor</span>
+              <span class="tag-ok">5L Max</span>
+            </div>
+            <div class="list-row">
+              <span>Udyam Portal</span>
+              <span class="tag-ok">https://</span>
+            </div>
+          </div>
+          <div class="mod-footer">
+            <span>Checklist</span>
+            <span>3 / 3 Ready</span>
+          </div>
+        </article>
+
+        <article id="wf-card-2" class="mod-card">
+          <div class="mod-chip">Bilingual Print PDF</div>
+          <h3 class="mod-title">Loan Pitch Builder</h3>
+          <div class="mod-body">
+            <div class="pitch-col pitch-col-em">
+              <div class="pitch-head">Hindi Report</div>
+              <div class="pitch-copy">EMI Rs.7,208 · 35% PMEGP</div>
+            </div>
+            <div class="pitch-col">
+              <div class="pitch-head" style="color: #0f172a">Bank English</div>
+              <div class="pitch-copy">Surplus +Rs.13,792/mo</div>
+            </div>
+          </div>
+          <div class="mod-footer">
+            <span>Voice Listen</span>
+            <span id="sync-pdf" class="sync-pill">PDF Ready</span>
+          </div>
+        </article>
+
+        <article id="wf-card-3" class="mod-card">
+          <div class="mod-chip">&lt;4 MB Photo OCR</div>
+          <h3 class="mod-title">Photo &amp; Voice Ledger</h3>
+          <div class="mod-body">
+            <div class="ledger-stat stat-sale">
+              <span>Sales</span>
+              <span>Rs.4,200</span>
+            </div>
+            <div class="ledger-stat stat-exp">
+              <span>Expenses</span>
+              <span>Rs.1,650</span>
+            </div>
+            <div class="ledger-stat stat-net">
+              <span>Net Profit</span>
+              <span>+Rs.2,550</span>
+            </div>
+          </div>
+          <div class="mod-footer">
+            <span>Masked OCR</span>
+            <span id="sync-csv" class="sync-pill">CSV Export</span>
+          </div>
+        </article>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    gsap.set(["#sync-pdf", "#sync-csv"], { scale: 1, opacity: 0.92 });
+
+    tl.fromTo(
+      "#wf-header",
+      { opacity: 0, y: -16 },
+      { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" },
+      0
+    );
+    tl.fromTo(
+      "#wf-card-1",
+      { opacity: 0, y: 36 },
+      { opacity: 1, y: 0, duration: 0.42, ease: "expo.out" },
+      0.4
+    );
+    tl.fromTo(
+      "#wf-card-2",
+      { opacity: 0, y: 36 },
+      { opacity: 1, y: 0, duration: 0.42, ease: "expo.out" },
+      1.5
+    );
+    tl.fromTo(
+      "#wf-card-3",
+      { opacity: 0, y: 36 },
+      { opacity: 1, y: 0, duration: 0.42, ease: "expo.out" },
+      2.6
+    );
+    tl.to(
+      ["#sync-pdf", "#sync-csv"],
+      { scale: 1, opacity: 1, duration: 0.35, ease: "back.out(1.4)" },
+      4.5
+    );
+
+    window.__timelines = window.__timelines || {};
+    window.__timelines["workflow"] = tl;
+    tl.seek(0);
+  </script>
+</template>
